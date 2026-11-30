@@ -16,14 +16,14 @@ Keep diagram code as the source of truth: `code → parse → layout → SVG`. C
 
 ## Build, Test, and Development Commands
 
-Use Node.js 24 or newer. The README uses npm:
+Use Node.js 24 or newer and pnpm 10 (pinned in `package.json` `packageManager`; run `corepack enable` to get it):
 
-- `npm install`: install dependencies.
-- `npm run dev`: start the local Vite server, normally at `http://localhost:5173`.
-- `npm run typecheck`: check strict TypeScript types without emitting files.
-- `npm test`: run the Vitest suite once.
-- `npm run build`: type-check and generate the static site in `dist/`.
-- `npm run preview`: serve the production build locally.
+- `pnpm install`: install dependencies.
+- `pnpm dev`: start the local Vite server, normally at `http://localhost:5173`.
+- `pnpm typecheck`: check strict TypeScript types without emitting files.
+- `pnpm test`: run the Vitest suite once.
+- `pnpm build`: type-check and generate the static site in `dist/`.
+- `pnpm preview`: serve the production build locally.
 
 ## Coding Style & Naming Conventions
 

@@ -5,7 +5,7 @@ import type { Theme } from '../core/themes';
 import type { FlowLayout } from '../flow/layout';
 import { DiagramSvg } from '../render/DiagramSvg';
 import { FlowSvg } from '../render/FlowSvg';
-import type { ProjectData } from '../state/store';
+import type { Project } from '../state/pages';
 import { embedInPng, embedInSvg, toProjectJson } from './project';
 
 export function download(data: Blob | string, fileName: string, type = 'text/plain') {
@@ -18,19 +18,17 @@ export function download(data: Blob | string, fileName: string, type = 'text/pla
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Sequence or flowchart layout
 export type AnyLayout = Layout | FlowLayout;
 
-export function svgString(layout: AnyLayout, theme: Theme, opts: { embed?: ProjectData; transparent?: boolean } = {}): string {
+export function svgString(layout: AnyLayout, theme: Theme, opts: { embed?: Project; transparent?: boolean } = {}): string {
   const background = !opts.transparent;
   let svg = renderToStaticMarkup('nodes' in layout ? createElement(FlowSvg, { layout, theme, background }) : createElement(DiagramSvg, { layout, theme, background }));
-  // Strip hit-test attributes
   svg = svg.replace(/ data-(kind|line|id)="[^"]*"/g, '').replace(/<path[^>]*class="hit"[^>]*(\/>|><\/path>)/g, '');
   if (opts.embed) svg = embedInSvg(svg, opts.embed);
   return `<?xml version="1.0" encoding="UTF-8"?>\n${svg}`;
 }
 
-export async function pngBlob(layout: AnyLayout, theme: Theme, opts: { scale: number; transparent?: boolean; embed?: ProjectData }): Promise<Blob> {
+export async function pngBlob(layout: AnyLayout, theme: Theme, opts: { scale: number; transparent?: boolean; embed?: Project }): Promise<Blob> {
   const svg = svgString(layout, theme, { transparent: opts.transparent });
   const img = new Image();
   img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -49,23 +47,27 @@ export async function pngBlob(layout: AnyLayout, theme: Theme, opts: { scale: nu
   }
 }
 
-// PDF export
-export async function pdfBlob(layout: AnyLayout, theme: Theme): Promise<Blob> {
+export async function pdfBlob(layouts: AnyLayout[], theme: Theme): Promise<Blob> {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]);
-  const { width, height } = layout.bounds;
-  const pdf = new jsPDF({ unit: 'pt', format: [width, height], orientation: width > height ? 'landscape' : 'portrait' });
+  const orientation = ({ width, height }: AnyLayout['bounds']) => (width > height ? 'landscape' : 'portrait');
+  const first = layouts[0].bounds;
+  const pdf = new jsPDF({ unit: 'pt', format: [first.width, first.height], orientation: orientation(first) });
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-99999px;top:0';
-  host.innerHTML = svgString(layout, theme).replace(/^<\?xml[^>]*>\s*/, '');
   document.body.appendChild(host);
   try {
-    await svg2pdf(host.querySelector('svg')!, pdf, { x: 0, y: 0, width, height });
+    for (const [i, layout] of layouts.entries()) {
+      const { width, height } = layout.bounds;
+      if (i > 0) pdf.addPage([width, height], orientation(layout.bounds));
+      host.innerHTML = svgString(layout, theme).replace(/^<\?xml[^>]*>\s*/, '');
+      await svg2pdf(host.querySelector('svg')!, pdf, { x: 0, y: 0, width, height });
+    }
   } finally {
     host.remove();
   }
   return pdf.output('blob');
 }
 
-export function projectBlob(data: ProjectData): Blob {
+export function projectBlob(data: Project): Blob {
   return new Blob([toProjectJson(data)], { type: 'application/json' });
 }

@@ -1,4 +1,3 @@
-// Help: gestures and shortcuts
 export const HELP_SHORTCUTS: [keys: string, action: string][] = [
   ['Drag empty canvas', 'Select everything inside the box (Shift: add to the selection)'],
   ['Shift+click', 'Add or remove one item'],
@@ -30,6 +29,8 @@ export const HELP_SHORTCUTS: [keys: string, action: string][] = [
   ['Arrow keys (Shift: ×10)', 'Nudge the selected flowchart nodes'],
   ['⌘Z / ⇧⌘Z', 'Undo / redo'],
   ['⌘S / ⌘O', 'Save / open'],
+  ['⌥PageUp / ⌥PageDown (Mac: fn+⌥↑ / fn+⌥↓)', 'Previous / next page'],
+  ['Double-click a page tab, drag a tab', 'Rename / reorder pages'],
   ['⌘↵ in the code editor', 'Update the diagram (when Auto-Update is off)'],
   ['⌘+ / ⌘− / ⌘0 in the code editor', 'Code text size'],
 ];

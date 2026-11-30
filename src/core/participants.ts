@@ -1,22 +1,15 @@
-// Participant shape registry
 import type { ParticipantKind } from './model';
 
 export interface ParticipantShapeDef {
   kind: ParticipantKind;
-  // Display name
   name: string;
   hint: string;
-  // New participant label
   defaultLabel: string;
-  // Header height (px)
   height: number;
-  // Icon with label below
   icon: boolean;
-  // Palette group
   group: ParticipantGroup;
 }
 
-// Palette groups, in dock order
 export const PARTICIPANT_GROUPS = [
   { id: 'participants', name: 'Participants' },
   { id: 'data', name: 'Data stores' },
@@ -40,7 +33,6 @@ export const shapeOf = (kind: ParticipantKind): ParticipantShapeDef => BY_KIND[k
 
 export const isParticipantKind = (k: string): k is ParticipantKind => k in BY_KIND;
 
-// Mermaid declaration
 export function declarationOf(kind: ParticipantKind): { keyword: 'participant' | 'actor'; meta: string } {
   if (kind === 'actor') return { keyword: 'actor', meta: '' };
   if (kind === 'participant') return { keyword: 'participant', meta: '' };

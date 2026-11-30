@@ -1,9 +1,7 @@
-// Flowchart node shape registry
 import type { FlowShape } from './model';
 
 type Pt = [number, number];
 
-// Palette groups, in dock order
 export const FLOW_CATEGORIES = [
   { id: 'basic', name: 'Basic shapes' },
   { id: 'logic', name: 'Logic' },
@@ -15,26 +13,17 @@ export interface FlowShapeDef {
   shape: FlowShape;
   name: string;
   hint: string;
-  // Mermaid brackets
   open: string;
   close: string;
-  // `@{ shape: ... }` names
   aliases: string[];
-  // Palette group (hidden when unset)
   palette?: FlowCategory;
   defaultLabel: string;
-  // Box size for a text block
   size(tw: number, th: number): { w: number; h: number };
-  // Outline (origin top-left)
   outline(w: number, h: number, r: number): string;
-  // Inner strokes
   extra?(w: number, h: number): string;
-  // No outline (text only)
   bare?: boolean;
-  // Polygon for edge clipping (rect when unset)
   polygon?(w: number, h: number): Pt[];
   round?: boolean;
-  // Label y offset
   labelDy?(w: number, h: number): number;
 }
 
@@ -111,7 +100,6 @@ export const FLOW_SHAPES: readonly FlowShapeDef[] = [
   { shape: 'asymmetric', name: 'Flag', hint: 'Asymmetric  A>text]', open: '>', close: ']', aliases: ['odd'], palette: 'logic', defaultLabel: 'Flag', size: (tw, th) => box(tw, th, 12), ...polygonShape((w, h) => [[0, 0], [w, 0], [w, h], [0, h], [h / 4, h / 2]]) },
   {
     shape: 'text', name: 'Text', hint: 'Borderless text  A@{ shape: text }', open: '', close: '', aliases: ['text'], defaultLabel: 'Text', bare: true,
-    // Blank: a free link end
     size: (tw, th) => (tw < 1 ? { w: 2, h: 2 } : { w: tw + 8, h: th + 4 }),
     outline: (w, h) => rectPath(w, h, 0),
   },
@@ -122,14 +110,11 @@ const BY_SHAPE = Object.fromEntries(FLOW_SHAPES.map((d) => [d.shape, d])) as Rec
 export const flowShapeOf = (shape: FlowShape): FlowShapeDef => BY_SHAPE[shape];
 
 
-// `@{ shape: x }` -> shape
 export function shapeFromAlias(name: string): FlowShape | undefined {
   const n = name.toLowerCase();
   return FLOW_SHAPES.find((d) => d.aliases.includes(n))?.shape;
 }
 
-// Openers, longest first
 export const SHAPE_OPENERS = [...new Set(FLOW_SHAPES.map((d) => d.open).filter(Boolean))].sort((a, b) => b.length - a.length);
 
-// Free link end (blank text node)
 export const isFreeEnd = (n: { shape: FlowShape; label: string }) => n.shape === 'text' && !n.label.trim();

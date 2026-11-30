@@ -9,7 +9,6 @@ import { Icons, ShapeIcon } from './icons';
 type Item = { item: PaletteItem; label: string; hint: string; section?: string };
 type Group = { title: string; items: Item[] };
 
-// Built from the shape registries' palette groups
 const participantItems = (group: string, section?: string): Item[] =>
   PARTICIPANT_SHAPES.filter((s) => s.group === group).map((s) => ({ item: s.kind, label: s.name, hint: s.hint, section }));
 const flowItems = (category: string, section?: string): Item[] =>
@@ -42,7 +41,6 @@ const FLOW_GROUPS: Group[] = [
   { title: 'Structure', items: [{ item: 'subgraph', label: 'Subgraph', hint: 'A titled group of nodes' }] },
 ];
 
-// Blank: both kinds, the first shape decides
 const START_GROUPS: Group[] = [
   { title: 'Sequence diagram', items: PARTICIPANT_GROUPS.flatMap((g) => participantItems(g.id, g.name)) },
   { title: 'Flowchart', items: FLOW_CATEGORIES.flatMap((c) => flowItems(c.id, c.name)) },
@@ -61,7 +59,7 @@ function PaletteItemButton({ item, label, hint, wide, onPick, onDragging }: { it
     <button
       className={`palette-item${wide ? ' wide' : ''}`}
       draggable
-      title={`${label}: ${hint}. Click to add, or drag onto the canvas.`}
+      data-tip={`${label}: ${hint}. Click to add, or drag onto the canvas.`}
       aria-label={label}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, item);
@@ -81,7 +79,6 @@ function PaletteItemButton({ item, label, hint, wide, onPick, onDragging }: { it
   );
 }
 
-// Shape dock: one button per group, items in a flyout
 export function Palette() {
   const flow = useStore((s) => s.kind === 'flowchart');
   const blank = useStore((s) => isBlankDiagram(s.pending ?? s.code));
@@ -91,7 +88,6 @@ export function Palette() {
   const [left, setLeft] = useState(0);
   const ref = useRef<HTMLElement>(null);
 
-  // Close on outside click / Escape
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(null);

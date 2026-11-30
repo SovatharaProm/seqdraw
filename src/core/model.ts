@@ -1,6 +1,4 @@
-// Document model
 
-// Participant shapes
 export type ParticipantKind = 'participant' | 'actor' | 'database' | 'boundary' | 'control' | 'entity' | 'collections' | 'queue';
 
 export type LineStyle = 'solid' | 'dotted';
@@ -11,7 +9,6 @@ export interface ArrowSpec {
   head: HeadStyle;
 }
 
-// Arrow tokens (longest first)
 export const ARROW_TOKENS = ['<<-->>', '<<->>', '-->>', '->>', '-->', '->', '--x', '-x', '--)', '-)'] as const;
 export type ArrowToken = (typeof ARROW_TOKENS)[number];
 
@@ -41,11 +38,13 @@ export type NotePlacement = 'left of' | 'right of' | 'over';
 
 export type Statement =
   | { type: 'header' }
-  // Frontmatter line
   | { type: 'frontmatter'; text: string }
   | { type: 'title'; text: string }
   | { type: 'autonumber'; off?: boolean; start?: number; step?: number }
-  | { type: 'participant'; kind: ParticipantKind; id: string; alias?: string }
+  | { type: 'participant'; kind: ParticipantKind; id: string; alias?: string; create?: boolean }
+  | { type: 'box'; color?: string; label: string }
+  | { type: 'boxEnd' }
+  | { type: 'destroy'; actor: string }
   | { type: 'message'; from: string; to: string; arrow: ArrowToken; text: string; activation?: '+' | '-' }
   | { type: 'note'; placement: NotePlacement; actors: string[]; text: string }
   | { type: 'block'; kind: BlockKind; label: string }
@@ -57,7 +56,6 @@ export type Statement =
   | { type: 'unknown'; text: string };
 
 export interface Line {
-  // Original text (null = reformat)
   raw: string | null;
   indent: string;
   stmt: Statement;
@@ -67,30 +65,37 @@ export interface Participant {
   id: string;
   label: string;
   kind: ParticipantKind;
-  // Declaration line
   declLine?: number;
+  box?: number;
+  created?: number;
+  destroyed?: number;
+}
+
+export interface Box {
+  line: number;
+  endLine: number;
+  label: string;
+  color?: string;
+  members: string[];
 }
 
 export interface ParseError {
-  line: number; // 0-based
+  line: number;
   message: string;
 }
 
-// Diagram config
 export interface DiagramConfig {
   theme?: string;
-  // Theme line
   themeLine?: number;
-  // `layout: elk`
   layout?: string;
   layoutLine?: number;
-  // Frontmatter range
   frontmatter?: [number, number];
 }
 
 export interface Doc {
   lines: Line[];
   participants: Participant[];
+  boxes: Box[];
   title?: string;
   config: DiagramConfig;
   errors: ParseError[];
@@ -98,17 +103,11 @@ export interface Doc {
 
 type NodeSide = 'top' | 'right' | 'bottom' | 'left';
 
-// Layout overrides (saved in .seqd, not in code)
 export interface LayoutOverrides {
-  // Sequence diagram offset on the board
   origin?: { x: number; y: number };
-  // x: center, y: top (free drag), stretch: extra lifeline length
   participants: Record<string, { width?: number; height?: number; gap?: number; x?: number; y?: number; stretch?: number }>;
-  // Flowchart node positions (centers)
   nodes?: Record<string, { x: number; y: number }>;
-  // Flowchart hand-set node sizes
   sizes?: Record<string, { w: number; h: number }>;
-  // Flowchart links by edge key
   ports?: Record<string, { from?: NodeSide; to?: NodeSide; fromAt?: number; toAt?: number; route?: { x: number; y: number }[]; shape?: 'ortho' | 'straight' | 'curved'; points?: { x: number; y: number }[] }>;
 }
 

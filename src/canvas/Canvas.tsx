@@ -6,7 +6,10 @@ import { FlowContent } from '../render/FlowSvg';
 import { editableEdge, middleSegment, movedRoute, nodeAt, sideAt } from '../flow/layout';
 import * as actions from '../state/actions';
 import * as flowActions from '../state/flowActions';
-import { alignNode, edgeEndAt, EndHover, FlowDragOverlay, FlowHandles, FlowSelectionOverlay, bendsAfter, resizedBox, snapBend, snapTarget, type FlowDrag } from './FlowOverlay';
+import { alignNode, edgeEndAt, EndHover, FlowDragOverlay, FlowHandles, FlowSelectionOverlay, NODE_MIN, bendsAfter, touchesAny, snapBend, snapTarget, type FlowDrag } from './FlowOverlay';
+import { dirOf, resizedBox } from './resize';
+
+const PARTICIPANT_MIN = { w: 40, h: 30 };
 import type { Side } from '../flow/model';
 import { Icons } from '../ui/icons';
 import { FIT_EVENT } from '../lib/fit';
@@ -26,7 +29,6 @@ const MIN_K = 0.1;
 const MAX_K = 4;
 const DRAG_THRESHOLD = 4;
 
-// ⌘/Ctrl + key
 const SELECTION_KEYS: Record<string, () => void> = {
   a: () => useStore.getState().selectMany(allItems()),
   c: () => void copySelection(),
@@ -35,17 +37,14 @@ const SELECTION_KEYS: Record<string, () => void> = {
   d: duplicateSelection,
 };
 
-// Toggle an item in the selection (Shift+click)
 function toggleSelected(item: Selection) {
   const items = selectedItems();
   const same = (q: Selection) => JSON.stringify(q) === JSON.stringify(item);
   useStore.getState().selectMany(items.some(same) ? items.filter((q) => !same(q)) : [...items, item]);
 }
 
-// Handles of the selected link
 const LINK_HANDLES = new Set(['from', 'to', 'segment', 'bend', 'bend-new', 'flow-resize']);
 
-// Everything selected (⌘A): drag moves the diagram
 const allSelected = () => {
   const { multi } = useStore.getState();
   return multi.length > 0 && multi.length === allItems().length;
@@ -106,7 +105,6 @@ export function Canvas() {
     const st = useStore.getState();
     const b = (st.flowLayout ?? st.layout).bounds;
     const r = el.getBoundingClientRect();
-    // Dock and badge offsets
     const dock = el.parentElement?.querySelector<HTMLElement>('.palette');
     const top = 56;
     const bottom = dock ? dock.offsetHeight + 28 : 20;
@@ -117,7 +115,6 @@ export function Canvas() {
 
   useLayoutEffect(() => {
     fit();
-    // Refit after layout
     const id = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(id);
   }, [fit]);
@@ -133,7 +130,6 @@ export function Canvas() {
     };
   }, [fit, zoomAt]);
 
-  // Wheel zoom / pan
   useEffect(() => {
     const el = box.current!;
     const onWheel = (e: WheelEvent) => {
@@ -146,7 +142,6 @@ export function Canvas() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [zoomAt]);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (isTyping()) return;
@@ -167,26 +162,22 @@ export function Canvas() {
         e.preventDefault();
         SELECTION_KEYS[e.key.toLowerCase()]();
       } else if (e.key.startsWith('Arrow') && selectedItems().some((q) => q.kind === 'node')) {
-        // Nudge nodes (Shift: 10px)
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const [dx, dy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key] ?? [0, 0];
         flowActions.moveNodes(selectedItems().flatMap((q) => (q.kind === 'node' ? [q.id] : [])), dx, dy);
       } else if (e.key.startsWith('Arrow') && !useStore.getState().flowLayout && !allSelected() && selectedItems().some((q) => q.kind === 'participant')) {
-        // Nudge participants (Shift: 10px)
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const [dx, dy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key] ?? [0, 0];
         actions.moveParticipants(selectedItems().flatMap((q) => (q.kind === 'participant' ? [q.id] : [])), dx, dy);
       } else if (e.key.startsWith('Arrow') && !useStore.getState().flowLayout && allSelected()) {
-        // Nudge the diagram (Shift: 10px)
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const [dx, dy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key] ?? [0, 0];
         actions.moveDiagram(dx, dy);
       } else if ((e.key === '=' || e.key === '+') && !e.metaKey && !e.ctrlKey) zoomAt(1.2);
       else if (e.key === '-' && !e.metaKey && !e.ctrlKey) zoomAt(1 / 1.2);
-      // H: hand tool, V: select
       else if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey) setPanMode((on) => !on);
       else if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey) setPanMode(false);
     };
@@ -198,8 +189,6 @@ export function Canvas() {
       window.removeEventListener('keyup', up);
     };
   }, [zoomAt]);
-
-  // Pointer interaction
 
   const onPointerDown = (e: RPointerEvent<SVGSVGElement>) => {
     if (useStore.getState().editing) return;
@@ -226,7 +215,8 @@ export function Canvas() {
       if (h === 'stretch' && selection?.kind === 'participant') return updateDrag({ type: 'stretch', id: selection.id, start, dy: 0, moved: false });
       if (h === 'resize' && selection?.kind === 'participant') {
         const lp = L.participants.find((q) => q.id === selection.id)!;
-        return updateDrag({ type: 'resize', id: lp.id, start, w: lp.width, h: lp.height, dw: 0, dh: 0 });
+        const from = { x: lp.x, y: lp.top + lp.height / 2, w: lp.width, h: lp.height };
+        return updateDrag({ type: 'resize', id: lp.id, start, sx: dirOf(handle.dataset.sx), sy: dirOf(handle.dataset.sy), from, box: from });
       }
       if ((h === 'from' || h === 'to') && selection?.kind === 'message') {
         return updateDrag({ type: 'reconnect', line: selection.line, end: h, start, to: p });
@@ -241,7 +231,6 @@ export function Canvas() {
     }
     if (kind === 'participant') {
       const id = el!.dataset.id!;
-      // Part of a group: move them all
       const group = useStore.getState().multi.flatMap((q) => (q.kind === 'participant' ? [q.id] : []));
       if (!group.includes(id)) select({ kind: 'participant', id });
       return updateDrag({ type: 'participant', id, ids: group.includes(id) ? group : [id], start, dx: 0, dy: 0, moved: false });
@@ -261,20 +250,17 @@ export function Canvas() {
     updateDrag({ type: 'marquee', start: p, to: p, add: e.shiftKey });
   };
 
-  // Flowchart pointer down
   const flowPointerDown = (target: Element, p: Pt, alt: boolean, shift: boolean) => {
     const { select, flowLayout: FL } = useStore.getState();
     const handle = target.closest<SVGElement>('[data-handle]');
     const h = handle?.dataset.handle;
-    // Corner of the selected node
     if (h === 'flow-resize' && FL && selection?.kind === 'node') {
       const n = FL.nodes.find((q) => q.id === selection.id);
       if (n) {
         const from = { x: n.x, y: n.y, w: n.width, h: n.height };
-        return updateDrag({ type: 'flow-resize', id: n.id, start: p, sx: Number(handle!.dataset.sx) as 1 | -1, sy: Number(handle!.dataset.sy) as 1 | -1, from, box: from });
+        return updateDrag({ type: 'flow-resize', id: n.id, start: p, sx: dirOf(handle!.dataset.sx), sy: dirOf(handle!.dataset.sy), from, box: from });
       }
     }
-    // Segment of the selected link
     if (h === 'segment' && FL && selection?.kind === 'edge') {
       const e = FL.edges.find((q) => q.index === selection.index);
       const ed = e && editableEdge(FL, e);
@@ -284,7 +270,6 @@ export function Canvas() {
         return updateDrag({ type: 'flow-segment', index: e.index, seg, pts: ed.pts, sides: ed.sides, axis, start: p, delta: 0 });
       }
     }
-    // Bend: move or add
     if ((h === 'bend' || h === 'bend-new') && FL && selection?.kind === 'edge') {
       const e = FL.edges.find((q) => q.index === selection.index);
       if (e) {
@@ -293,9 +278,7 @@ export function Canvas() {
         return updateDrag({ type: 'flow-bend', index: e.index, bends, i, insert: h === 'bend-new', at: p, moved: false });
       }
     }
-    // Grab any arrow end (Alt on a dot: new link)
     const found = FL && !(alt && h === 'flow-connect') && !LINK_HANDLES.has(h ?? '') ? edgeEndAt(FL, p, view.k) : null;
-    // On a dot, tips win, tails start a link
     const grab = found && !(h === 'flow-connect' && found.end === 'from') ? found : null;
     if (grab) {
       const e = FL!.edges.find((q) => q.index === grab.index)!;
@@ -313,7 +296,6 @@ export function Canvas() {
     if (kind === 'node') {
       const id = el!.dataset.id!;
       if (shift) return toggleSelected({ kind: 'node', id });
-      // Part of a group: move them all
       const group = useStore.getState().multi.flatMap((q) => (q.kind === 'node' ? [q.id] : []));
       if (!group.includes(id)) select({ kind: 'node', id });
       return updateDrag({ type: 'node', id, ids: group.includes(id) ? group : [id], start: p, dx: 0, dy: 0, moved: false });
@@ -331,8 +313,9 @@ export function Canvas() {
     const p = toDiagram(e.clientX, e.clientY);
     const FL = useStore.getState().flowLayout;
     if (!d && FL) {
-      // Node hover handles
-      const n = nodeAt(FL, p, 14 / view.k);
+      const picked = selection?.kind === 'node' ? FL.nodes.find((q) => q.id === selection.id) : undefined;
+      const nearPicked = picked && Math.abs(p.x - picked.x) <= picked.width / 2 + 30 / view.k && Math.abs(p.y - picked.y) <= picked.height / 2 + 30 / view.k;
+      const n = nodeAt(FL, p, 14 / view.k) ?? (nearPicked ? picked : undefined);
       if ((n?.id ?? null) !== flowHover) setFlowHover(n?.id ?? null);
       const onDot = !!(e.target as Element).closest('[data-handle="flow-connect"]');
       const found = e.altKey ? null : edgeEndAt(FL, p, view.k);
@@ -341,7 +324,6 @@ export function Canvas() {
       return;
     }
     if (!d) {
-      // Lifeline hover dot
       const overElement = (e.target as Element).closest('[data-kind], [data-handle]');
       if ((e.target as Element).closest('[data-handle="connect"]')) return;
       const lp = nearestParticipant(layout, p.x);
@@ -364,7 +346,6 @@ export function Canvas() {
         updateDrag({ ...d, to: p });
         break;
       case 'participant': {
-        // Snap to other participants
         const a = e.altKey ? { dx: p.x - d.start.x, dy: p.y - d.start.y } : alignParticipant(layout, d.id, p.x - d.start.x, p.y - d.start.y, view.k);
         updateDrag({ ...d, dx: a.dx, dy: a.dy, guideX: a.guideX, guideY: a.guideY, moved: d.moved || moved(d.start) });
         break;
@@ -379,7 +360,7 @@ export function Canvas() {
         updateDrag({ ...d, x: p.x, y: p.y, moved: d.moved || moved(d.start) });
         break;
       case 'resize':
-        updateDrag({ ...d, dw: (p.x - d.start.x) * 2, dh: p.y - d.start.y });
+        updateDrag({ ...d, box: resizedBox(d, p, PARTICIPANT_MIN, e.altKey) });
         break;
       case 'connect':
       case 'reconnect':
@@ -390,20 +371,18 @@ export function Canvas() {
         updateDrag({ ...d, to: p, free: e.altKey });
         break;
       case 'flow-resize':
-        updateDrag({ ...d, box: resizedBox(d, p) });
+        updateDrag({ ...d, box: resizedBox(d, p, NODE_MIN, e.altKey) });
         break;
       case 'flow-segment':
         updateDrag({ ...d, delta: Math.round(d.axis === 'x' ? p.x - d.start.x : p.y - d.start.y) });
         break;
       case 'flow-bend': {
-        // Snap into line
         const link = FL?.edges.find((q) => q.index === d.index);
         const near = link ? [link.points[0], ...d.bends.filter((_, j) => d.insert || j !== d.i), link.points[link.points.length - 1]] : [];
         updateDrag({ ...d, at: e.altKey ? p : snapBend(near, p, view.k), moved: true });
         break;
       }
       case 'node': {
-        // Snap to other nodes' centers
         const a = FL && !e.altKey ? alignNode(FL, d.id, p.x - d.start.x, p.y - d.start.y, view.k) : { dx: p.x - d.start.x, dy: p.y - d.start.y };
         updateDrag({ ...d, dx: a.dx, dy: a.dy, guideX: a.guideX, guideY: a.guideY, moved: d.moved || moved(d.start) });
         break;
@@ -429,7 +408,6 @@ export function Canvas() {
       case 'diagram':
         if (d.moved) actions.moveDiagram(d.dx, d.dy);
         else {
-          // Plain click: select that item
           const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<SVGElement>('[data-kind]');
           const kind = el?.dataset.kind;
           const line = Number(el?.dataset.line);
@@ -442,7 +420,7 @@ export function Canvas() {
         if (d.moved) actions.moveStatement(d.line, d.y, d.x - d.start.x);
         break;
       case 'resize':
-        if (d.dw || d.dh) actions.resizeParticipant(d.id, Math.max(40, d.w + d.dw), Math.max(30, d.h + d.dh));
+        if (d.box !== d.from) actions.resizeParticipant(d.id, d.box.w, d.box.h, { x: d.box.x, top: d.box.y - d.box.h / 2 });
         break;
       case 'connect': {
         const tgt = nearestParticipant(layout, d.to.x);
@@ -463,7 +441,6 @@ export function Canvas() {
         break;
       case 'marquee': {
         const r = rectOf(d.start, d.to);
-        // A click on empty canvas clears the selection
         if ((r.x2 - r.x1) * view.k < DRAG_THRESHOLD && (r.y2 - r.y1) * view.k < DRAG_THRESHOLD) {
           if (!d.add) useStore.getState().select(null);
           break;
@@ -482,12 +459,10 @@ export function Canvas() {
         break;
       }
       case 'flow-reconnect': {
-        // The end that stays put
         const link = flowLayout?.edges.find((q) => q.index === d.index);
         const toward = link && (d.end === 'to' ? link.points[0] : link.points[link.points.length - 1]);
         const snap = flowLayout && snapTarget(flowLayout, d.to, view.k, { toward, free: d.free });
         if (snap) flowActions.reconnectEdge(d.index, d.end, snap.node.id, snap.side, snap.at);
-        // Empty canvas: leave the end there
         else if (Math.hypot(d.to.x - d.start.x, d.to.y - d.start.y) > 8 / view.k) flowActions.detachEdge(d.index, d.end, d.to);
         break;
       }
@@ -512,11 +487,11 @@ export function Canvas() {
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    // Hit test
     const hit = document.elementFromPoint(e.clientX, e.clientY);
     const bend = hit?.closest<SVGElement>('[data-handle="bend"]');
     const sel = useStore.getState().selection;
     if (hit?.closest('[data-handle="flow-resize"]') && sel?.kind === 'node') return flowActions.resetNodeSize(sel.id);
+    if (hit?.closest('[data-handle="resize"]') && sel?.kind === 'participant') return actions.fitParticipant(sel.id);
     if (bend && sel?.kind === 'edge') {
       const edge = useStore.getState().flowLayout?.edges.find((q) => q.index === sel.index);
       if (edge) flowActions.setEdgeBends(edge.index, edge.points.slice(1, -1).filter((_, j) => j !== Number(bend.dataset.i)));
@@ -536,7 +511,6 @@ export function Canvas() {
     }
   };
 
-  // Palette drop
   const onDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes('application/x-seqdraw')) {
       e.preventDefault();
@@ -563,10 +537,8 @@ export function Canvas() {
       className="canvas"
       ref={box}
       style={{
-        // Selection color
         ['--accent' as string]: theme.dark ? '#818cf8' : '#4f46e5',
         ['--accent-soft' as string]: theme.dark ? 'rgba(129, 140, 248, 0.18)' : 'rgba(79, 70, 229, 0.12)',
-        // Canvas grid
         backgroundColor: theme.background,
         backgroundImage: `radial-gradient(circle, ${grid} ${Math.max(1, 1.2 * k)}px, transparent ${Math.max(1, 1.2 * k) + 0.5}px)`,
         backgroundSize: `${24 * k}px ${24 * k}px`,
@@ -592,13 +564,13 @@ export function Canvas() {
           {drag?.type === 'statement' && drag.moved && <style>{`.diagram-main [data-line="${drag.line}"] { opacity: 0.25; }`}</style>}
           {drag?.type === 'flow-resize' && <style>{`.diagram-main [data-kind="node"][data-id="${CSS.escape(drag.id)}"] { opacity: 0.25; }`}</style>}
           {drag?.type === 'node' && drag.moved && <style>{drag.ids.map((id) => `.diagram-main [data-kind="node"][data-id="${CSS.escape(id)}"]`).join(', ') + ' { opacity: 0.25; }'}</style>}
+          {drag?.type === 'node' && drag.moved && flowLayout?.edges.some((e) => touchesAny(e, drag.ids)) && <style>{flowLayout.edges.filter((e) => touchesAny(e, drag.ids)).map((e) => `.diagram-main [data-kind="edge"][data-id="${e.index}"]`).join(', ') + ' { opacity: 0; }'}</style>}
           <g className="diagram-main">
             {flowLayout ? <FlowContent layout={flowLayout} theme={theme} background={false} /> : <DiagramContent layout={layout} theme={theme} background={false} />}
           </g>
-          {hoverNode && <FlowHandles node={hoverNode} k={k} />}
+          {hoverNode && <FlowHandles node={hoverNode} k={k} selected={selection?.kind === 'node' && selection.id === hoverNode.id} />}
           {endHover && !drag && !panning && <EndHover point={endHover} k={k} />}
-          {/* Link end handles above connect dots */}
-          {flowLayout ? <FlowSelectionOverlay layout={flowLayout} selection={selection} k={k} /> : <SelectionOverlay layout={layout} selection={selection} k={k} />}
+          {flowLayout ? !(drag?.type === 'node' && drag.moved) && <FlowSelectionOverlay layout={flowLayout} selection={selection} k={k} /> : <SelectionOverlay layout={layout} selection={selection} k={k} />}
           {hover && !drag && !panning && (
             <g data-handle="connect" style={{ cursor: 'crosshair' }}>
               <circle cx={hover.x} cy={hover.y} r={12 / k} fill="transparent" />
@@ -615,14 +587,14 @@ export function Canvas() {
       </svg>
       {editing && <InlineEditor target={editing} layout={layout} flow={flowLayout} view={view} fontFamily={theme.fontFamily} ink={inkOf(flowLayout, editing, theme.text)} />}
       <div className={`zoom-controls ${zoomBar}`} role="toolbar" aria-label="Zoom">
-        <button className={panMode ? 'active' : ''} aria-pressed={panMode} title="Hand tool (H): drag to pan. Or hold Space, use the middle button, or scroll" aria-label="Hand tool" onClick={() => setPanMode(!panMode)}><Icons.hand /></button>
+        <button className={panMode ? 'active' : ''} aria-pressed={panMode} data-tip="Hand tool (H): drag to pan. Or hold Space, use the middle button, or scroll" aria-label="Hand tool" onClick={() => setPanMode(!panMode)}><Icons.hand /></button>
         <span className="zoom-sep" />
-        <button title="Zoom out (-)" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2)}><Icons.zoomOut /></button>
-        <button className="zoom-pct" title="Reset to 100%" aria-label="Reset to 100%" onClick={() => zoomAt(1 / view.k)}>{Math.round(k * 100)}%</button>
-        <button title="Zoom in (+)" aria-label="Zoom in" onClick={() => zoomAt(1.2)}><Icons.zoomIn /></button>
-        <button title={keys('Fit diagram (⌘0)')} aria-label="Fit diagram" onClick={fit}><Icons.fit /></button>
+        <button data-tip="Zoom out (-)" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.2)}><Icons.zoomOut /></button>
+        <button className="zoom-pct" data-tip="Reset to 100%" aria-label="Reset to 100%" onClick={() => zoomAt(1 / view.k)}>{Math.round(k * 100)}%</button>
+        <button data-tip="Zoom in (+)" aria-label="Zoom in" onClick={() => zoomAt(1.2)}><Icons.zoomIn /></button>
+        <button data-tip={keys('Fit diagram (⌘0)')} aria-label="Fit diagram" onClick={fit}><Icons.fit /></button>
         <span className="zoom-sep" />
-        <button title={zoomBar === 'top' ? 'Move this bar to the bottom' : 'Move this bar to the top'} aria-label={zoomBar === 'top' ? 'Move bar to bottom' : 'Move bar to top'} onClick={() => usePanel.getState().setZoomBar(zoomBar === 'top' ? 'bottom' : 'top')}>
+        <button data-tip={zoomBar === 'top' ? 'Move this bar to the bottom' : 'Move this bar to the top'} aria-label={zoomBar === 'top' ? 'Move bar to bottom' : 'Move bar to top'} onClick={() => usePanel.getState().setZoomBar(zoomBar === 'top' ? 'bottom' : 'top')}>
           {zoomBar === 'top' ? <Icons.barDown /> : <Icons.barUp />}
         </button>
       </div>

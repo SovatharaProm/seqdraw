@@ -4,23 +4,37 @@ import { shapeOf } from './participants';
 
 const MIN_BOX_WIDTH = 110;
 const BOX_PAD = 16;
-const MIN_GAP = 40; // min gap between boxes
+const MIN_GAP = 40;
 const SELF_W = 40;
 const ACT_W = 10;
 const MARGIN = 24;
 const MIN_LIFELINE = 20;
 const FRAME_PAD = 16;
+const BOX_LABEL_H = 26;
+const GROUP_PAD = 12;
 
 export interface LParticipant {
   id: string;
   label: string;
   kind: ParticipantKind;
   index: number;
-  x: number; // center
+  x: number;
   width: number;
   height: number;
   top: number;
-  bottom: number; // bottom box y
+  bottom: number;
+  created: boolean;
+  destroyed: boolean;
+}
+
+export interface LBox {
+  line: number;
+  label: string;
+  color?: string;
+  x1: number;
+  x2: number;
+  y1: number;
+  y2: number;
 }
 
 export interface LMessage {
@@ -33,7 +47,7 @@ export interface LMessage {
   y: number;
   self: boolean;
   text: string[];
-  textY: number; // label top
+  textY: number;
   number?: number;
 }
 
@@ -65,7 +79,6 @@ export interface LActivation {
   y2: number;
 }
 
-// Statement slot
 export interface LSlot {
   line: number;
   y1: number;
@@ -74,6 +87,7 @@ export interface LSlot {
 
 export interface Layout {
   participants: LParticipant[];
+  boxes: LBox[];
   messages: LMessage[];
   notes: LNote[];
   frames: LFrame[];
@@ -91,7 +105,6 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
   const ps = doc.participants;
   const idx = new Map(ps.map((p, i) => [p.id, i]));
 
-  // Axis X: widths and spacing
   const widths = ps.map((p) => overrides.participants[p.id]?.width ?? Math.max(MIN_BOX_WIDTH, measure(p.label, true) + BOX_PAD * 2));
   const heights = ps.map((p) => overrides.participants[p.id]?.height ?? shapeOf(p.kind).height);
   const minDist = ps.map((_, i) => (i === 0 ? 0 : widths[i - 1] / 2 + widths[i] / 2 + MIN_GAP));
@@ -104,7 +117,6 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
     for (let k = lo + 1; k <= hi; k++) have += dist[k];
     if (have < need) dist[hi] += need - have;
   };
-  // Edge content
   const requireRight = (i: number, need: number) => i + 1 < ps.length && requireSpan(i, i + 1, need);
   const requireLeft = (i: number, need: number) => i > 0 && requireSpan(i - 1, i, need);
 
@@ -123,7 +135,6 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
       else if (s.actors.length > 1) requireSpan(a, idx.get(s.actors[s.actors.length - 1])!, w - 40);
     }
   }
-  // Apply user spacing
   ps.forEach((p, i) => {
     const gap = overrides.participants[p.id]?.gap;
     if (i > 0 && gap !== undefined) dist[i] = Math.max(minDist[i], gap);
@@ -131,16 +142,28 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
 
   const centers: number[] = [];
   ps.forEach((_, i) => centers.push(i === 0 ? widths[0] / 2 : centers[i - 1] + dist[i]));
-  // Dragged participants keep their spot
   ps.forEach((p, i) => {
     const x = overrides.participants[p.id]?.x;
     if (x !== undefined) centers[i] = x;
   });
   const center = (id: string) => centers[idx.get(id)!];
 
-  // Axis Y: statements
   const titleH = doc.title ? 40 : 0;
-  const top = titleH;
+  const top = titleH + (doc.boxes.length ? BOX_LABEL_H : 0);
+  const firstMessage = (id: string, after: number) =>
+    doc.lines.findIndex(({ stmt: s }, i) => i > after && s.type === 'message' && (s.from === id || s.to === id));
+  const birth = new Map<number, string[]>();
+  const death = new Map<number, string[]>();
+  const mark = (into: Map<number, string[]>, id: string, after: number | undefined) => {
+    if (after === undefined) return;
+    const at = firstMessage(id, after);
+    if (at >= 0) into.set(at, [...(into.get(at) ?? []), id]);
+  };
+  ps.forEach((p) => (mark(birth, p.id, p.created), mark(death, p.id, p.destroyed)));
+  const bornAt = new Map<string, number>();
+  const diedAt = new Map<string, number>();
+  const heightOf = (id: string) => heights[idx.get(id)!];
+  const widthOf = (id: string) => widths[idx.get(id)!];
   const headerH = Math.max(0, ...heights);
   let y = top + headerH + 24;
 
@@ -149,7 +172,7 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
   const frames: LFrame[] = [];
   const activations: LActivation[] = [];
   const slots: LSlot[] = [];
-  const active = new Map<string, number[]>(); // actor -> start y stack
+  const active = new Map<string, number[]>();
   type Open = LFrame & { minX: number; maxX: number };
   const open: Open[] = [];
   let numbering: { n: number; step: number } | null = null;
@@ -179,7 +202,6 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
     const y2 = Math.max(y, y1 + 50);
     let { minX, maxX } = f;
     if (minX === Infinity) [minX, maxX] = [centers[0] ?? 0, centers[centers.length - 1] ?? 0];
-    // Header and section labels fit
     const tabW = Math.max(46, f.kind.length * 8 + 20);
     const headW = f.kind === 'rect' ? 0 : tabW * 2 + (f.label ? measure(`[${f.label}]`) : 0) + 16;
     const needW = Math.max(headW, ...f.sections.map((q) => measure(`[${q.label}]`) + 32));
@@ -202,14 +224,20 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
         numbering = s.off ? null : { n: s.start ?? 1, step: s.step ?? 1 };
         return;
       case 'message': {
+        const born = birth.get(line) ?? [];
+        const bornH = Math.max(0, ...born.map(heightOf));
+        if (bornH) y += bornH / 2;
         const text = splitLines(s.text);
         const textY = y;
         y += text.length * LINE_HEIGHT + 6;
         const self = s.from === s.to;
         if (s.activation === '+') activate(s.to, y);
         const right = center(s.to) >= center(s.from);
-        const x1 = self ? edge(s.from, true) : edge(s.from, right);
-        const x2 = self ? edge(s.to, true) : edge(s.to, !right);
+        const toBox = (id: string, side: number) => center(id) + (side * widthOf(id)) / 2;
+        const x1 = self ? edge(s.from, true) : born.includes(s.from) ? toBox(s.from, right ? 1 : -1) : edge(s.from, right);
+        const x2 = self ? edge(s.to, true) : born.includes(s.to) ? toBox(s.to, right ? -1 : 1) : edge(s.to, !right);
+        born.forEach((id) => bornAt.set(id, y));
+        death.get(line)?.forEach((id) => diedAt.set(id, y));
         messages.push({
           line, from: s.from, to: s.to, spec: ARROW_SPECS[s.arrow], x1, x2, y, self, text, textY,
           number: numbering ? numbering.n : undefined,
@@ -217,11 +245,11 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
         if (numbering) numbering.n += numbering.step;
         lastArrowY = y;
         if (s.activation === '-') deactivate(s.from, y + (self ? 28 : 0));
-        // Arrow and label extent
         const mid = (x1 + x2) / 2;
         const half = textBlockWidth(text, measure) / 2;
         extend(Math.min(x1, x2, mid - half), Math.max(Math.max(x1, x2) + (self ? SELF_W : 0), mid + half));
         y += self ? 28 + 22 : 22;
+        if (bornH) y += bornH / 2;
         break;
       }
       case 'note': {
@@ -278,41 +306,56 @@ export function layoutDiagram(doc: Doc, overrides: LayoutOverrides, measure: Mea
 
   const participants: LParticipant[] = ps.map((p, i) => {
     const o = overrides.participants[p.id];
-    const bottom = participantBottom(lifelineBottom + (o?.stretch ?? 0), heights[i], o?.y ?? top);
+    const born = bornAt.get(p.id);
+    const died = diedAt.get(p.id);
+    const head = born !== undefined ? born - heights[i] / 2 : (o?.y ?? top);
+    const bottom = died ?? participantBottom(lifelineBottom + (o?.stretch ?? 0), heights[i], head);
     return {
       id: p.id, label: p.label, kind: p.kind, index: i,
-      x: centers[i], width: widths[i], height: heights[i], top: participantTop(bottom, heights[i], o?.y ?? top), bottom,
+      x: centers[i], width: widths[i], height: heights[i], top: died !== undefined || born !== undefined ? head : participantTop(bottom, heights[i], head), bottom,
+      created: born !== undefined, destroyed: died !== undefined,
     };
   });
 
-  // Bounds
+  const boxes: LBox[] = doc.boxes.flatMap((b) => {
+    const members = participants.filter((p) => b.members.includes(p.id));
+    if (!members.length) return [];
+    return [{
+      line: b.line, label: b.label, color: b.color,
+      x1: Math.min(...members.map((p) => p.x - p.width / 2)) - GROUP_PAD,
+      x2: Math.max(...members.map((p) => p.x + p.width / 2)) + GROUP_PAD,
+      y1: titleH,
+      y2: Math.max(...members.map((p) => (p.destroyed ? p.bottom + 12 : p.bottom + p.height))) + GROUP_PAD,
+    }];
+  });
+
   let minX = Infinity, maxX = -Infinity;
   const grow = (a: number, b: number) => ((minX = Math.min(minX, a)), (maxX = Math.max(maxX, b)));
   participants.forEach((p) => grow(p.x - p.width / 2, p.x + p.width / 2));
+  boxes.forEach((b) => grow(b.x1, b.x2));
   frames.forEach((f) => grow(f.x1, f.x2));
   notes.forEach((n) => grow(n.x, n.x + n.width));
   messages.forEach((m) => {
     grow(Math.min(m.x1, m.x2) - 10, Math.max(m.x1, m.x2) + (m.self ? SELF_W + 10 : 10));
-    // Label extent
     const mid = (m.x1 + m.x2) / 2;
     const half = textBlockWidth(m.text, measure) / 2 + 10;
     grow(mid - half, mid + half);
   });
   if (!isFinite(minX)) [minX, maxX] = [0, 200];
   const minY = Math.min(0, ...participants.map((p) => p.top));
-  const maxY = Math.max(lifelineBottom, ...participants.map((p) => p.bottom + p.height));
+  const maxY = Math.max(lifelineBottom, ...participants.map((p) => p.bottom + p.height), ...boxes.map((b) => b.y2));
   const bounds = { x: minX - MARGIN, y: minY - MARGIN, width: maxX - minX + MARGIN * 2, height: maxY - minY + MARGIN * 2 };
   const title = doc.title ? { text: doc.title, x: (minX + maxX) / 2, y: 20 } : undefined;
 
-  const out = { participants, messages, notes, frames, activations, slots, title, lifelineTop: top + headerH, lifelineBottom, bounds };
+  const out = { participants, boxes, messages, notes, frames, activations, slots, title, lifelineTop: top + headerH, lifelineBottom, bounds };
   return overrides.origin ? shiftLayout(out, overrides.origin.x, overrides.origin.y) : out;
 }
 
-// Move the whole layout
 export function shiftLayout(L: Layout, dx: number, dy: number): Layout {
   if (!dx && !dy) return L;
   return {
     participants: L.participants.map((p) => ({ ...p, x: p.x + dx, top: p.top + dy, bottom: p.bottom + dy })),
+    boxes: L.boxes.map((b) => ({ ...b, x1: b.x1 + dx, x2: b.x2 + dx, y1: b.y1 + dy, y2: b.y2 + dy })),
     messages: L.messages.map((m) => ({ ...m, x1: m.x1 + dx, x2: m.x2 + dx, y: m.y + dy, textY: m.textY + dy })),
     notes: L.notes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })),
     frames: L.frames.map((f) => ({ ...f, x1: f.x1 + dx, x2: f.x2 + dx, y1: f.y1 + dy, y2: f.y2 + dy, sections: f.sections.map((q) => ({ ...q, y: q.y + dy })) })),
@@ -325,12 +368,10 @@ export function shiftLayout(L: Layout, dx: number, dy: number): Layout {
   };
 }
 
-// Footer top (kept below the header)
 export function participantBottom(bottom: number, height: number, top: number): number {
   return Math.max(bottom, top + height + MIN_LIFELINE);
 }
 
-// Header top (kept above the footer)
 export function participantTop(lifelineBottom: number, height: number, top: number): number {
   return Math.min(top, lifelineBottom - height - 10);
 }
@@ -339,20 +380,17 @@ function noteWidth(lines: string[], measure: Measure) {
   return Math.max(120, textBlockWidth(lines, measure) + 36);
 }
 
-// Drop line
 export function dropLine(layout: Layout, y: number, fallback: number): number {
   for (const s of layout.slots) if ((s.y1 + s.y2) / 2 > y) return s.line;
   return fallback;
 }
 
-// Nearest participant
 export function nearestParticipant(layout: Layout, x: number): LParticipant | undefined {
   let best: LParticipant | undefined;
   for (const p of layout.participants) if (!best || Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
   return best;
 }
 
-// Snap lifelines and header rows to other participants
 const SNAP = 8;
 export function alignParticipant(layout: Layout, id: string, dx: number, dy: number, k: number): { dx: number; dy: number; guideX?: number; guideY?: number } {
   const p = layout.participants.find((q) => q.id === id);
@@ -369,5 +407,4 @@ export function alignParticipant(layout: Layout, id: string, dx: number, dy: num
   return { dx: bestX !== undefined ? bestX - p.x : dx, dy: bestY !== undefined ? bestY - p.top : dy, guideX: bestX, guideY: bestY };
 }
 
-// Self-message loop
 export const selfPath = (x1: number, y: number, x2: number) => `M${x1} ${y} C${x1 + SELF_W * 1.2} ${y - 6}, ${x1 + SELF_W * 1.2} ${y + 34}, ${x2} ${y + 28}`;

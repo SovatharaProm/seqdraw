@@ -10,14 +10,12 @@ import { FLOW_SHAPES, SHAPE_OPENERS } from '../flow/shapes';
 import { lineSelection, selectionRange, useStore } from '../state/store';
 import { completeMermaid } from './snippets';
 
-// Active editor
 let activeView: EditorView | null = null;
 export const getEditorView = () => activeView;
 
-// External change
 const External = Annotation.define<boolean>();
 
-const KEYWORDS = /^(participant|actor|as|loop|alt|else|opt|par|and|critical|option|break|rect|end|activate|deactivate|autonumber|title|off)\b/;
+const KEYWORDS = /^(participant|actor|as|loop|alt|else|opt|par|and|critical|option|break|rect|box|create|destroy|end|activate|deactivate|autonumber|title|off)\b/;
 
 const FLOW_KEYWORDS = /^(subgraph|end|direction|click|call|href|default)\b/;
 const STYLE_KEYWORDS = /^(classDef|class|style|linkStyle)\b/;
@@ -26,12 +24,10 @@ const FLOW_LINK = /^[<ox]?(-{2,}>|-{2,}[ox](?=[\s|]|$)|-{3,}|-\.+->|-\.+-[ox]?|=
 const FLOW_LINK_START = /^[<ox]?(--|==|-\.)(?=\s)/;
 const FLOW_LINK_END = /(-{2,}>|-{2,}[ox]|-{3,}|\.+->|\.+-|={2,}>|={3,})/;
 const FLOW_ID = /^[\p{L}\p{N}_]+(?:[.\-][\p{L}\p{N}_]+)*/u;
-// Closers per opener
 const CLOSERS = Object.fromEntries(SHAPE_OPENERS.map((o) => [o, FLOW_SHAPES.filter((d) => d.open === o).map((d) => d.close)]));
 
 type TokState = { afterColon: boolean; fm: 0 | 1 | 2; flow: boolean; close: string[] | null; pipe: boolean; linkText: boolean; afterId: boolean; style: number };
 
-// Read until one of `ends`
 function until(stream: StringStream, ends: string[]) {
   const rest = stream.string.slice(stream.pos);
   if (rest.startsWith('"')) {
@@ -43,13 +39,11 @@ function until(stream: StringStream, ends: string[]) {
   else stream.skipToEnd();
 }
 
-// Style line tokens
 function styleToken(stream: StringStream, state: TokState): string | null {
   if (stream.match(/^[\w-]+(?=\s*:)/)) return 'propertyName';
   if (stream.match(/^#[0-9a-fA-F]{3,8}\b/) || stream.match(/^-?\d+(\.\d+)?(px|%)?\b/)) return 'number';
   if (stream.eat(':') || stream.eat(',') || stream.eat(';')) return 'punctuation';
   if (stream.match(/^[^\s:,;]+/)) {
-    // Target name
     if (state.style === 1 || /^class\b/.test(stream.string.trim())) return (state.style = 2), 'variableName';
     return 'atom';
   }
@@ -57,7 +51,6 @@ function styleToken(stream: StringStream, state: TokState): string | null {
   return null;
 }
 
-// Flowchart tokens
 function flowToken(stream: StringStream, state: TokState): string | null {
   if (state.close) {
     const close = state.close.find((c) => stream.match(c));
@@ -101,7 +94,6 @@ function flowToken(stream: StringStream, state: TokState): string | null {
     stream.skipToEnd();
     return 'comment';
   }
-  // Style lines
   if (state.style) return styleToken(stream, state);
   if (stream.match(STYLE_KEYWORDS)) {
     state.style = 1;
@@ -130,7 +122,6 @@ function flowToken(stream: StringStream, state: TokState): string | null {
   return null;
 }
 
-// Mermaid tokenizer
 const mermaidSequence = StreamLanguage.define<TokState>({
   startState: () => ({ afterColon: false, fm: 0, flow: false, close: null, pipe: false, linkText: false, afterId: false, style: 0 }),
   token(stream, state) {
@@ -183,7 +174,6 @@ const mermaidSequence = StreamLanguage.define<TokState>({
   },
 });
 
-// Cotton candy palette (see --code-* tokens)
 const highlight = HighlightStyle.define([
   { tag: tags.heading, color: 'var(--code-type)', fontWeight: '700' },
   { tag: tags.keyword, color: 'var(--code-keyword)' },
@@ -197,7 +187,6 @@ const highlight = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--code-comment)', fontStyle: 'italic' },
 ]);
 
-// Indent guides
 const indentMark = Decoration.mark({ class: 'cm-indent' });
 function indentGuides(view: EditorView): DecorationSet {
   const marks = [];
@@ -224,7 +213,6 @@ const indentPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
-// Linked line highlight
 const setLinked = StateEffect.define<{ from: number; to: number } | null>();
 const linkedLines = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -247,7 +235,6 @@ const linkedLines = StateField.define<DecorationSet>({
 
 const editorTheme = EditorView.theme({
   '&': { height: '100%', fontSize: 'var(--code-size, 13px)', backgroundColor: 'var(--panel)', color: 'var(--text)' },
-  // No ligatures
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65', fontVariantLigatures: 'none' },
   '.cm-gutters': { backgroundColor: 'var(--panel)', color: 'var(--muted)', border: 'none' },
   '.cm-activeLine': { backgroundColor: 'var(--code-active)' },
@@ -282,7 +269,6 @@ export function CodeEditor() {
           drawSelection(),
           EditorState.tabSize.of(4),
           indentUnit.of('    '),
-          // Linked fields
           EditorState.allowMultipleSelections.of(true),
           autocompletion({ override: [completeMermaid], icons: false }),
           keymap.of([{ key: 'Mod-Enter', run: () => (store().flush(), true) }, ...completionKeymap, ...defaultKeymap, indentWithTab]),
@@ -317,7 +303,6 @@ export function CodeEditor() {
 
     activeView = view;
 
-    // Store -> editor sync
     const unsubCode = useStore.subscribe((s, prev) => {
       if (s.code === prev.code) return;
       const cur = view.state.doc.toString();
@@ -330,7 +315,6 @@ export function CodeEditor() {
       view.dispatch({ changes: { from: start, to: endA, insert: s.code.slice(start, endB) }, annotations: External.of(true) });
     });
 
-    // Selection -> editor
     const unsubSel = useStore.subscribe((s, prev) => {
       if (s.selection === prev.selection && s.code === prev.code) return;
       const [line, to] = s.selection ? selectionRange(s, s.selection) : [-1, -1];

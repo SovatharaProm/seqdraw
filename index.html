@@ -6,10 +6,8 @@
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>SeqDraw — sequence diagrams, no login</title>
     <script>
-      // Boot: appearance and panel layout before first paint (keys match src/lib/storage.ts)
       (function () {
         try {
-          // Light unless dark was chosen
           document.documentElement.setAttribute('data-theme', localStorage.getItem('seqdraw.appearance') === 'dark' ? 'dark' : 'light');
           var root = document.documentElement.style;
           var split = Number(localStorage.getItem('seqdraw.code.split'));
@@ -21,7 +19,6 @@
       })();
     </script>
     <style>
-      /* Boot skeleton */
       #boot {
         --b-bg: #f6f7fb; --b-panel: #ffffff; --b-border: #e3e5ef; --b-block: #eceef5; --b-shine: rgba(255, 255, 255, 0.7); --b-accent: #4f46e5;
         position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--b-bg);

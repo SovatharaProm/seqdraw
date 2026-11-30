@@ -1,4 +1,3 @@
-// Flowchart SVG renderer
 import { memo, type ReactNode } from 'react';
 import { FONT_SIZE, LINE_HEIGHT } from '../core/measure';
 import { participantColors, type Theme } from '../core/themes';
@@ -8,7 +7,6 @@ import { flowShapeOf } from '../flow/shapes';
 
 const HEAD = 9;
 
-// d3 curveBasis
 function basisPath(pts: Pt[]): string {
   if (pts.length < 3) return pts.length ? `M${pts.map((p) => `${p.x} ${p.y}`).join(' L')}` : '';
   let d = `M${pts[0].x} ${pts[0].y}`;
@@ -24,7 +22,6 @@ function basisPath(pts: Pt[]): string {
 }
 
 function Label({ lines, x, y, fill, weight }: { lines: string[]; x: number; y: number; fill: string; weight?: string | number }) {
-  // y = block center
   const top = y - (lines.length * LINE_HEIGHT) / 2;
   return (
     <text x={x} fill={fill} fontSize={FONT_SIZE} fontWeight={weight === 'normal' ? undefined : weight} textAnchor="middle">
@@ -60,7 +57,6 @@ function NodeShape({ n, t }: { n: FNode; t: Theme }) {
   );
 }
 
-// End marker at `tip`, pointing from `from`
 function Marker({ kind, tip, from, color, width }: { kind: LinkEnd; tip: Pt; from: Pt; color: string; width: number }): ReactNode {
   const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
   const ux = (tip.x - from.x) / len;
@@ -77,7 +73,6 @@ function Marker({ kind, tip, from, color, width }: { kind: LinkEnd; tip: Pt; fro
   return null;
 }
 
-// Trim path ends under markers
 function trimmed(pts: Pt[], start: LinkEnd, end: LinkEnd): Pt[] {
   const cut = (a: Pt, b: Pt, by: number) => {
     const len = Math.hypot(a.x - b.x, a.y - b.y);
@@ -93,7 +88,6 @@ function trimmed(pts: Pt[], start: LinkEnd, end: LinkEnd): Pt[] {
   return out;
 }
 
-// Polyline with rounded corners
 export function roundedPath(pts: Pt[], r = 8): string {
   if (pts.length < 3) return basisPath(pts);
   let d = `M${pts[0].x} ${pts[0].y}`;
@@ -110,7 +104,6 @@ export function roundedPath(pts: Pt[], r = 8): string {
   return `${d} L${last.x} ${last.y}`;
 }
 
-// Smooth curve through every point (Catmull-Rom)
 export function smoothPath(pts: Pt[]): string {
   if (pts.length < 3) return `M${pts.map((p) => `${p.x} ${p.y}`).join(' L')}`;
   let d = `M${pts[0].x} ${pts[0].y}`;
@@ -132,7 +125,7 @@ export function edgePath(e: FEdge): string {
   return e.ortho ? roundedPath(pts) : basisPath(pts);
 }
 
-function Edge({ e, t }: { e: FEdge; t: Theme }) {
+export function FlowEdge({ e, t }: { e: FEdge; t: Theme }) {
   if (e.spec.stroke === 'invisible' || e.points.length < 2) return <g data-kind="edge" data-id={e.index} data-line={e.line} />;
   const color = e.style.stroke ?? t.message;
   const base = t.lineWidth ?? 1.5;
@@ -165,7 +158,6 @@ function Cluster({ c, t }: { c: FCluster; t: Theme }) {
   );
 }
 
-// Memo: skips pan / zoom / drag renders
 export const FlowContent = memo(function FlowContent({ layout, theme: t, background = true }: { layout: FlowLayout; theme: Theme; background?: boolean }) {
   const b = layout.bounds;
   return (
@@ -180,7 +172,7 @@ export const FlowContent = memo(function FlowContent({ layout, theme: t, backgro
         <Cluster key={c.id} c={c} t={t} />
       ))}
       {layout.edges.map((e) => (
-        <Edge key={e.index} e={e} t={t} />
+        <FlowEdge key={e.index} e={e} t={t} />
       ))}
       {layout.nodes.map((n) => (
         <NodeShape key={n.id} n={n} t={t} />
@@ -189,7 +181,6 @@ export const FlowContent = memo(function FlowContent({ layout, theme: t, backgro
   );
 });
 
-// Standalone SVG
 export function FlowSvg({ layout, theme, scale = 1, background = true }: { layout: FlowLayout; theme: Theme; scale?: number; background?: boolean }) {
   const b = layout.bounds;
   return (
@@ -199,7 +190,6 @@ export function FlowSvg({ layout, theme, scale = 1, background = true }: { layou
   );
 }
 
-// Single node (drag ghost)
 export function FlowNodeShape({ node, theme }: { node: FNode; theme: Theme }) {
   return <NodeShape n={node} t={theme} />;
 }

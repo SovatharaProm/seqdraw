@@ -1,45 +1,29 @@
-// Flowchart canvas overlays
 import type { Theme } from '../core/themes';
 import { editableEdge, facingSide, midpoint, movedRoute, nodeAt, orthoRoute, portPoint, sideAt, sidePoint, SIDES, type FlowLayout, type FNode, type Pt } from '../flow/layout';
 import type { Side } from '../flow/model';
 import { isFreeEnd } from '../flow/shapes';
-import { edgePath, FlowNodeShape, linePath, roundedPath, smoothPath } from '../render/FlowSvg';
+import { useMemo } from 'react';
+import { edgePath, FlowEdge, FlowNodeShape, linePath, roundedPath, smoothPath } from '../render/FlowSvg';
+import { previewFlowMove } from '../state/store';
 import type { Selection } from '../state/store';
+import { ResizeHandles } from './ResizeHandles';
+import type { Box, Dir } from './resize';
 
 export type FlowDrag =
-  // `ids`: every node moving with it
   | { type: 'node'; id: string; ids: string[]; start: Pt; dx: number; dy: number; moved: boolean; guideX?: number; guideY?: number }
   | { type: 'flow-connect'; from: string; fromSide: Side; start: Pt; to: Pt; free?: boolean }
   | { type: 'flow-reconnect'; index: number; end: 'from' | 'to'; start: Pt; to: Pt; free?: boolean }
-  // Drag one segment of a link's route
   | { type: 'flow-segment'; index: number; seg: number; pts: Pt[]; sides: [Side, Side]; axis: 'x' | 'y'; start: Pt; delta: number }
-  // Move or add a bend
   | { type: 'flow-bend'; index: number; bends: Pt[]; i: number; insert: boolean; at: Pt; moved: boolean }
-  // Corner drag: `sx`/`sy` the corner's side
-  | { type: 'flow-resize'; id: string; start: Pt; sx: 1 | -1; sy: 1 | -1; from: Box; box: Box };
-
-type Box = { x: number; y: number; w: number; h: number };
+  | { type: 'flow-resize'; id: string; start: Pt; sx: Dir; sy: Dir; from: Box; box: Box };
 
 const none = { pointerEvents: 'none' as const };
-const CORNERS: [1 | -1, 1 | -1][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const SNAP = 6;
 
-// Snap distance (screen px)
 const SPOT_SNAP = 6;
-// Link snaps this close to a node (screen px)
 const NODE_SNAP = 4;
-const MIN_W = 30;
-const MIN_H = 20;
+export const NODE_MIN = { w: 30, h: 20 };
 
-// Box after dragging a corner (opposite corner stays)
-export function resizedBox(d: { start: Pt; sx: 1 | -1; sy: 1 | -1; from: Box }, p: Pt): Box {
-  const { from: b, sx, sy } = d;
-  const w = Math.max(MIN_W, b.w + sx * (p.x - d.start.x));
-  const h = Math.max(MIN_H, b.h + sy * (p.y - d.start.y));
-  return { x: b.x - (sx * b.w) / 2 + (sx * w) / 2, y: b.y - (sy * b.h) / 2 + (sy * h) / 2, w, h };
-}
-
-// Side and spot under the pointer (snaps to the middle and to `toward`; `free`: no snap)
 export function snapTarget(layout: FlowLayout, p: Pt, k: number, opts: { toward?: Pt; free?: boolean } = {}): { node: FNode; side: Side; at: number; point: Pt } | null {
   const node = nodeAt(layout, p, NODE_SNAP / k);
   if (!node) return null;
@@ -48,7 +32,6 @@ export function snapTarget(layout: FlowLayout, p: Pt, k: number, opts: { toward?
   const q = { ...p };
   const t = opts.toward;
   if (t && !opts.free) {
-    // Line up with the other end
     if (side === 'left' || side === 'right') {
       if (Math.abs(q.y - t.y) <= snap && Math.abs(t.y - node.y) <= node.height / 2) q.y = t.y;
     } else if (Math.abs(q.x - t.x) <= snap && Math.abs(t.x - node.x) <= node.width / 2) q.x = t.x;
@@ -58,14 +41,12 @@ export function snapTarget(layout: FlowLayout, p: Pt, k: number, opts: { toward?
   return { node, side, at, point: sidePoint(node, side, at) };
 }
 
-// Bends after a move or insert
 export function bendsAfter(d: { bends: Pt[]; i: number; insert: boolean; at: Pt }): Pt[] {
   const out = d.bends.slice();
   out.splice(d.i, d.insert ? 0 : 1, d.at);
   return out;
 }
 
-// Line a bend up with its neighbours
 export function snapBend(pts: Pt[], p: Pt, k: number): Pt {
   const r = { ...p };
   for (const q of pts) {
@@ -75,7 +56,6 @@ export function snapBend(pts: Pt[], p: Pt, k: number): Pt {
   return r;
 }
 
-// Draggable dot with a wider hit area
 function Dot({ at, k, r = 4, hollow, cursor, tip, data }: { at: Pt; k: number; r?: number; hollow?: boolean; cursor: string; tip: string; data: Record<string, string | number> }) {
   const attrs = Object.fromEntries(Object.entries(data).map(([key, v]) => [`data-${key}`, v]));
   return (
@@ -89,7 +69,6 @@ function Dot({ at, k, r = 4, hollow, cursor, tip, data }: { at: Pt; k: number; r
 
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-// Bends (solid) and add spots (hollow)
 function BendHandles({ e, k }: { e: FlowLayout['edges'][number]; k: number }) {
   const pts = e.points;
   return (
@@ -106,7 +85,6 @@ function BendHandles({ e, k }: { e: FlowLayout['edges'][number]; k: number }) {
   );
 }
 
-// Segment handles (a curve: one in the middle)
 function SegmentHandles({ layout, index, k }: { layout: FlowLayout; index: number; k: number }) {
   const e = layout.edges.find((q) => q.index === index);
   if (e && (e.shape === 'straight' || e.shape === 'curved')) return <BendHandles e={e} k={k} />;
@@ -126,13 +104,11 @@ function SegmentHandles({ layout, index, k }: { layout: FlowLayout; index: numbe
   );
 }
 
-// Arrow end under the pointer (any link)
 export function edgeEndAt(layout: FlowLayout, p: Pt, k: number): { index: number; end: 'from' | 'to'; point: Pt } | null {
   let best: { index: number; end: 'from' | 'to'; point: Pt } | null = null;
   let dist = 9 / k;
   for (const e of layout.edges) {
     if (e.spec.stroke === 'invisible' || e.points.length < 2) continue;
-    // Arrow tips first
     const ends: ['from' | 'to', Pt][] = [['to', e.points[e.points.length - 1]], ['from', e.points[0]]];
     for (const [end, q] of ends) {
       const d = Math.hypot(q.x - p.x, q.y - p.y);
@@ -142,12 +118,10 @@ export function edgeEndAt(layout: FlowLayout, p: Pt, k: number): { index: number
   return best;
 }
 
-// Ring on a grabbable arrow end
 export function EndHover({ point, k }: { point: Pt; k: number }) {
   return <circle style={none} cx={point.x} cy={point.y} r={6 / k} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.5 / k} />;
 }
 
-// Align a dragged node with the others
 export function alignNode(layout: FlowLayout, id: string, dx: number, dy: number, k: number): { dx: number; dy: number; guideX?: number; guideY?: number } {
   const n = layout.nodes.find((q) => q.id === id);
   if (!n) return { dx, dy };
@@ -163,20 +137,23 @@ export function alignNode(layout: FlowLayout, id: string, dx: number, dy: number
   return { dx: bestX !== undefined ? bestX - n.x : dx, dy: bestY !== undefined ? bestY - n.y : dy, guideX: bestX, guideY: bestY };
 }
 
-export function FlowHandles({ node, k }: { node: FNode; k: number }) {
+const OUTWARD: Record<Side, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+
+export function FlowHandles({ node, k, selected }: { node: FNode; k: number; selected: boolean }) {
+  const out = selected ? 20 / k : 0;
   return (
     <g>
       {SIDES.map((side) => {
         const p = portPoint(node, side);
+        const at = { x: p.x + OUTWARD[side].x * out, y: p.y + OUTWARD[side].y * out };
         return (
-          <Dot key={side} at={p} k={k} r={4.5} cursor="crosshair" tip="Drag to a side of another node to connect, or to empty space for a loose arrow" data={{ handle: 'flow-connect', id: node.id, side, x: p.x, y: p.y }} />
+          <Dot key={side} at={at} k={k} r={4.5} cursor="crosshair" tip="Drag to a side of another node to connect, or to empty space for a loose arrow" data={{ handle: 'flow-connect', id: node.id, side, x: p.x, y: p.y }} />
         );
       })}
     </g>
   );
 }
 
-// Target node's sides, snapped one larger
 function SnapDots({ node, side, point, k }: { node: FNode; side: Side; point: Pt; k: number }) {
   return (
     <g style={none}>
@@ -198,24 +175,12 @@ export function FlowSelectionOverlay({ layout, selection, k }: { layout: FlowLay
   if (selection.kind === 'node') {
     const n = layout.nodes.find((q) => q.id === selection.id);
     if (!n) return null;
-    const s = 9 / k;
-    const hit = 18 / k;
     return (
       <g>
         <rect x={n.x - n.width / 2 - pad} y={n.y - n.height / 2 - pad} width={n.width + pad * 2} height={n.height + pad * 2} rx={4} {...style} />
-        {!isFreeEnd({ shape: n.shape, label: n.label.join('') }) &&
-          CORNERS.map(([sx, sy]) => {
-            const cx = n.x + sx * (n.width / 2 + pad);
-            const cy = n.y + sy * (n.height / 2 + pad);
-            return (
-              <g key={`${sx}${sy}`} data-handle="flow-resize" data-sx={sx} data-sy={sy} style={{ cursor: sx === sy ? 'nwse-resize' : 'nesw-resize' }}>
-                {/* Wider hit area */}
-                <rect x={cx - hit / 2} y={cy - hit / 2} width={hit} height={hit} fill="transparent" />
-                <rect x={cx - s / 2} y={cy - s / 2} width={s} height={s} rx={1.5 / k} fill="white" stroke="var(--accent)" strokeWidth={1.5 / k} />
-                <title>Drag to resize, double-click to fit the text</title>
-              </g>
-            );
-          })}
+        {!isFreeEnd({ shape: n.shape, label: n.label.join('') }) && (
+          <ResizeHandles box={{ x: n.x, y: n.y, w: n.width, h: n.height }} k={k} pad={pad} handle="flow-resize" tip="Drag a side or corner to resize (Alt: from the centre), double-click to fit the text" />
+        )}
       </g>
     );
   }
@@ -246,6 +211,19 @@ export function FlowSelectionOverlay({ layout, selection, k }: { layout: FlowLay
   return null;
 }
 
+export const touchesAny = (e: { from: string; to: string }, ids: string[]) => ids.includes(e.from) || ids.includes(e.to);
+
+function MovingEdges({ ids, dx, dy, theme }: { ids: string[]; dx: number; dy: number; theme: Theme }) {
+  const edges = useMemo(() => previewFlowMove(ids, dx, dy)?.edges.filter((e) => touchesAny(e, ids)) ?? [], [ids, dx, dy]);
+  return (
+    <g style={none}>
+      {edges.map((e) => (
+        <FlowEdge key={e.index} e={e} t={theme} />
+      ))}
+    </g>
+  );
+}
+
 export function FlowDragOverlay({ drag: d, layout, theme, k }: { drag: FlowDrag; layout: FlowLayout; theme: Theme; k: number }) {
   const accent = 'var(--accent)';
   const sw = 2 / k;
@@ -259,7 +237,8 @@ export function FlowDragOverlay({ drag: d, layout, theme, k }: { drag: FlowDrag;
       <g style={none}>
         {d.guideX !== undefined && <line x1={d.guideX} x2={d.guideX} y1={b.y} y2={b.y + b.height} stroke={accent} strokeWidth={1 / k} strokeDasharray={`${4 / k} ${3 / k}`} />}
         {d.guideY !== undefined && <line x1={b.x} x2={b.x + b.width} y1={d.guideY} y2={d.guideY} stroke={accent} strokeWidth={1 / k} strokeDasharray={`${4 / k} ${3 / k}`} />}
-        <g opacity={0.8} transform={`translate(${d.dx} ${d.dy})`}>
+        <MovingEdges ids={d.ids} dx={d.dx} dy={d.dy} theme={theme} />
+        <g opacity={0.92} transform={`translate(${d.dx} ${d.dy})`}>
           {layout.nodes.filter((q) => d.ids.includes(q.id)).map((q) => (
             <g key={q.id}>
               <FlowNodeShape node={q} theme={theme} />
@@ -296,7 +275,6 @@ export function FlowDragOverlay({ drag: d, layout, theme, k }: { drag: FlowDrag;
     const e = layout.edges.find((q) => q.index === d.index);
     return <g style={none}>{e && <path d={roundedPath(movedRoute(d))} fill="none" stroke={accent} strokeWidth={sw} strokeDasharray={dash} />}</g>;
   }
-  // Fixed end of the link
   let from: Pt;
   let fromSide: Side | undefined;
   if (d.type === 'flow-connect') {

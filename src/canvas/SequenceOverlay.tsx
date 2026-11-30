@@ -1,9 +1,9 @@
-// Sequence diagram canvas overlays
 import { dropLine, nearestParticipant, participantBottom, selfPath, type Layout } from '../core/layout';
 import type { Theme } from '../core/themes';
 import { ParticipantShape, StatementShape } from '../render/DiagramSvg';
 import * as actions from '../state/actions';
 import type { Selection } from '../state/store';
+import { ResizeHandles } from './ResizeHandles';
 import type { Drag } from './types';
 
 export function SelectionOverlay({ layout, selection, k }: { layout: Layout; selection: Selection | null; k: number }) {
@@ -20,9 +20,7 @@ export function SelectionOverlay({ layout, selection, k }: { layout: Layout; sel
       <g>
         <rect x={x - pad} y={p.top - pad} width={p.width + pad * 2} height={p.height + pad * 2} rx={4} {...style} />
         <rect x={x - pad} y={p.bottom - pad} width={p.width + pad * 2} height={p.height + pad * 2} rx={4} {...style} />
-        <rect data-handle="resize" x={x + p.width - hs / 2} y={p.top + p.height - hs / 2} width={hs} height={hs} fill="white" stroke="var(--accent)" strokeWidth={sw} style={{ cursor: 'nwse-resize' }}>
-          <title>Drag to resize</title>
-        </rect>
+        <ResizeHandles box={{ x: p.x, y: p.top + p.height / 2, w: p.width, h: p.height }} k={k} pad={pad} handle="resize" tip="Drag a side or corner to resize (Alt: from the centre), double-click to fit the text" />
         <rect data-handle="stretch" x={p.x - hs} y={p.bottom + p.height - hs / 2} width={hs * 2} height={hs} rx={hs / 2} fill="var(--accent)" stroke="white" strokeWidth={sw} style={{ cursor: 'ns-resize' }}>
           <title>Drag up or down to change the lifeline length</title>
         </rect>
@@ -114,10 +112,15 @@ export function DragOverlay({ drag: d, layout, theme, k, end }: { drag: Drag; la
     );
   }
   if (d.type === 'resize') {
-    const p = layout.participants.find((q) => q.id === d.id)!;
-    const w = Math.max(40, d.w + d.dw);
-    const h = Math.max(30, d.h + d.dh);
-    return <rect style={none} x={p.x - w / 2} y={p.top} width={w} height={h} fill="none" stroke={accent} strokeWidth={sw} strokeDasharray={`${6 / k} ${4 / k}`} />;
+    const p = layout.participants.find((q) => q.id === d.id);
+    if (!p) return null;
+    const b = d.box;
+    return (
+      <g style={none} opacity={0.85}>
+        <ParticipantShape p={{ ...p, x: b.x, width: b.w, height: b.h }} y={b.y - b.h / 2} t={theme} />
+        <rect x={b.x - b.w / 2 - 4} y={b.y - b.h / 2 - 4} width={b.w + 8} height={b.h + 8} rx={4} fill="none" stroke={accent} strokeWidth={sw} strokeDasharray={`${6 / k} ${4 / k}`} />
+      </g>
+    );
   }
   if (d.type === 'connect' || d.type === 'reconnect') {
     let from: { x: number; y: number };

@@ -1,4 +1,3 @@
-// Flowchart model
 import type { DiagramConfig, ParseError } from '../core/model';
 
 export type FlowDir = 'TB' | 'TD' | 'BT' | 'LR' | 'RL';
@@ -18,19 +17,16 @@ export type FlowShape =
   | 'parallelogram-alt'
   | 'trapezoid'
   | 'trapezoid-alt'
-  // Borderless; blank label = free link end
   | 'text';
 
 export interface NodeRef {
   id: string;
   shape?: FlowShape;
   text?: string;
-  // `@{ ... }` source
   meta?: string;
   classes?: string[];
 }
 
-// Node border side
 export type Side = 'top' | 'right' | 'bottom' | 'left';
 
 export type LinkStroke = 'normal' | 'dotted' | 'thick' | 'invisible';
@@ -42,7 +38,6 @@ export interface Link {
   end: LinkEnd;
   length: number;
   text?: string;
-  // `A -- text --> B` form
   inline?: boolean;
 }
 
@@ -57,7 +52,6 @@ export type FlowStatement =
   | { type: 'class'; ids: string[]; name: string }
   | { type: 'style'; id: string; style: string }
   | { type: 'linkStyle'; indices: number[] | 'default'; style: string }
-  // click, accTitle, ...
   | { type: 'other'; text: string }
   | { type: 'multi'; parts: FlowStatement[] }
   | { type: 'comment'; text: string }
@@ -74,9 +68,7 @@ export interface FlowNode {
   id: string;
   label: string;
   shape: FlowShape;
-  // Line holding the label
   declLine?: number;
-  // First mention
   firstLine: number;
   classes: string[];
   style?: string;
@@ -84,12 +76,9 @@ export interface FlowNode {
 }
 
 export interface FlowEdge {
-  // linkStyle index
   index: number;
   line: number;
-  // Part of a `;` line
   part: number;
-  // Link within the chain
   link: number;
   from: string;
   to: string;

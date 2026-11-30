@@ -1,4 +1,3 @@
-// Flowchart inspector
 import { fromMermaidText } from '../../core/measure';
 import type { FlowEdge, FlowShape } from '../../flow/model';
 import { FLOW_SHAPES, isFreeEnd } from '../../flow/shapes';

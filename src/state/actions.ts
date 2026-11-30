@@ -1,4 +1,3 @@
-// Canvas actions
 import { dropLine, nearestParticipant } from '../core/layout';
 import { fromMermaidText, toMermaidText } from '../core/measure';
 import type { BlockKind, LayoutOverrides, ParticipantKind, Statement } from '../core/model';
@@ -31,11 +30,9 @@ export type PaletteItem = ParticipantKind | 'message' | 'note' | Exclude<BlockKi
 
 const isFlowItem = (i: PaletteItem): i is FlowPaletteItem => i === 'subgraph' || i.startsWith('flow:');
 
-// Flowchart target
 const isFlow = (t: EditTarget | Selection): t is FlowSelection => t.kind === 'node' || t.kind === 'edge' || t.kind === 'subgraph';
 
 
-// Edit text
 export function editText(t: EditTarget): string {
   if (isFlow(t)) return flowEditText(t);
   const { doc } = S();
@@ -54,14 +51,12 @@ export function setText(t: EditTarget, text: string) {
     const lines = renameParticipant(doc, t.id, text.replace(/\s*\n\s*/g, ' '));
     const after = analyze(lines);
     const ov = cloneOverrides(overrides);
-    // Keep the size unless fitting to text
     const lp = layout.participants.find((p) => p.id === t.id);
     const { width: _w, height: _h, ...rest } = ov.participants[t.id] ?? {};
     if (usePanel.getState().fitText) ov.participants[t.id] = rest;
     else if (lp) ov.participants[t.id] = { ...ov.participants[t.id], width: lp.width, height: lp.height };
     let id = t.id;
     if (!after.participants.some((p) => p.id === t.id)) {
-      // Keep overrides on rename
       id = after.participants.find((p) => !doc.participants.some((q) => q.id === p.id))?.id ?? t.id;
       if (ov.participants[t.id]) ov.participants[id] = ov.participants[t.id];
       delete ov.participants[t.id];
@@ -96,9 +91,7 @@ export function deleteBlockWithContents(line: number) {
   S().commit(removeLines(doc.lines, range), { select: null });
 }
 
-// Add palette item
 export function addItem(item: PaletteItem, at?: { x: number; y: number }) {
-  // First shape picks the kind
   const kind = isFlowItem(item) ? 'flowchart' : 'sequence';
   if (isBlankDiagram(S().code)) S().setCode(startCode(S().code, kind));
   if (isFlowItem(item)) return addFlowItem(item, at);
@@ -131,7 +124,6 @@ export function addItem(item: PaletteItem, at?: { x: number; y: number }) {
   S().commit(lines, { select: { kind: 'frame', line }, edit: { kind: 'frame', line } });
 }
 
-// Move participants freely (like flowchart nodes)
 export function moveParticipants(ids: string[], dx: number, dy: number) {
   const { layout, overrides } = S();
   const ov = cloneOverrides(overrides);
@@ -146,14 +138,12 @@ export function moveParticipants(ids: string[], dx: number, dy: number) {
   S().setOverrides(ov);
 }
 
-// Lengthen or shorten a lifeline
 export function stretchLifeline(id: string, dy: number) {
   const { layout, overrides } = S();
   const p = layout.participants.find((q) => q.id === id);
   if (!p) return;
   const ov = cloneOverrides(overrides);
   const cur = overrides.participants[id]?.stretch ?? 0;
-  // Auto length without the stretch
   const auto = p.bottom - cur;
   const stretch = Math.round(Math.max(p.bottom + dy, p.top + p.height + 20) - auto);
   ov.participants[id] = { ...ov.participants[id], stretch };
@@ -161,7 +151,6 @@ export function stretchLifeline(id: string, dy: number) {
   S().setOverrides(ov);
 }
 
-// Move the whole diagram
 export function moveDiagram(dx: number, dy: number) {
   const ov = cloneOverrides(S().overrides);
   const o = ov.origin ?? { x: 0, y: 0 };
@@ -170,7 +159,6 @@ export function moveDiagram(dx: number, dy: number) {
   S().setOverrides(ov);
 }
 
-// Back to the label's size
 export function fitParticipant(id: string) {
   const ov = cloneOverrides(S().overrides);
   const { width: _w, height: _h, ...rest } = ov.participants[id] ?? {};
@@ -178,13 +166,18 @@ export function fitParticipant(id: string) {
   S().setOverrides(ov);
 }
 
-export function resizeParticipant(id: string, width: number, height: number) {
-  const ov = cloneOverrides(S().overrides);
-  ov.participants[id] = { ...ov.participants[id], width: Math.round(width), height: Math.round(height) };
+export function resizeParticipant(id: string, width: number, height: number, at?: { x: number; top: number }) {
+  const { overrides, layout } = S();
+  const ov = cloneOverrides(overrides);
+  const p = layout.participants.find((q) => q.id === id);
+  const o = overrides.origin ?? { x: 0, y: 0 };
+  const next = { ...ov.participants[id], width: Math.round(width), height: Math.round(height) };
+  if (at && p && Math.round(at.x) !== Math.round(p.x)) next.x = Math.round(at.x - o.x);
+  if (at && p && Math.round(at.top) !== Math.round(p.top)) next.y = Math.round(at.top - o.y);
+  ov.participants[id] = next;
   S().setOverrides(ov);
 }
 
-// Snap sideways drag to lifelines
 export function horizontalShift(line: number, dx: number): { patch: Partial<Statement>; dx: number } | null {
   const { doc, layout } = S();
   const s = doc.lines[line]?.stmt;
@@ -202,7 +195,6 @@ export function horizontalShift(line: number, dx: number): { patch: Partial<Stat
   return { patch, dx: ps[first.index + offset].x - first.x };
 }
 
-// Move statement or block
 export function moveStatement(line: number, y: number, dx = 0) {
   const { doc, layout } = S();
   const s = doc.lines[line]?.stmt;

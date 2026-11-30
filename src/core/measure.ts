@@ -6,7 +6,6 @@ export type Measure = (text: string, bold?: boolean) => number;
 
 let ctx: CanvasRenderingContext2D | null | undefined;
 
-// Text measurer
 export function measureFor(fontFamily: string, boldWeight: string | number = 'bold', upperLabels = false): Measure {
   return (text, bold = false) => {
     if (bold && upperLabels) text = text.toUpperCase();
@@ -19,15 +18,12 @@ export function measureFor(fontFamily: string, boldWeight: string | number = 'bo
 
 export const measureText: Measure = measureFor(FONT_FAMILY);
 
-// Split <br/> lines
 export const splitLines = (text: string) => decodeEntities(text).split(/<br\s*\/?>/i);
 
 const NAMED: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', nbsp: '\u00a0' };
 
 export const decodeEntities = (text: string) => text.replace(/#(\d+|quot|amp|lt|gt|nbsp);/g, (m, n) => (/^\d/.test(n) ? String.fromCharCode(+n) : (NAMED[n] ?? m)));
 
-// Textbox text -> Mermaid text
 export const toMermaidText = (text: string) => text.trim().replace(/;/g, '#59;').replace(/\r?\n/g, '<br/>');
 
-// Mermaid text -> textbox text
 export const fromMermaidText = (text: string) => splitLines(text).join('\n');

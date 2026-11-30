@@ -1,4 +1,3 @@
-// Icons
 import type { ReactNode, SVGProps } from 'react';
 import type { FlowShape } from '../flow/model';
 import { flowShapeOf } from '../flow/shapes';
@@ -9,7 +8,6 @@ const Icon = ({ children, ...props }: SVGProps<SVGSVGElement> & { children: Reac
   </svg>
 );
 
-// Logo
 export const Logo = () => (
   <svg width={22} height={22} viewBox="0 0 32 32" aria-hidden>
     <rect width="32" height="32" rx="7" fill="currentColor" />
@@ -45,6 +43,9 @@ export const Icons = {
   hand: () => <Icon><path d="M5.5 8.5V3.8a1 1 0 0 1 2 0V7.5M7.5 7V2.8a1 1 0 0 1 2 0V7.5M9.5 7.5V3.8a1 1 0 0 1 2 0v5.4c0 2.7-1.8 4.8-4.3 4.8-1.6 0-2.6-.8-3.5-2L2.3 9.4a1 1 0 0 1 1.5-1.3L5.5 9.6" /></Icon>,
   book: () => <Icon><path d="M2.5 3h4A1.5 1.5 0 0 1 8 4.5V14a1.5 1.5 0 0 0-1.5-1.5h-4zM13.5 3h-4A1.5 1.5 0 0 0 8 4.5V14a1.5 1.5 0 0 1 1.5-1.5h4z" /></Icon>,
   close: () => <Icon><path d="M4 4l8 8M12 4l-8 8" /></Icon>,
+  picture: () => <Icon><rect x="2" y="3" width="12" height="10" rx="1.5" /><circle cx="5.8" cy="6.3" r="1.1" /><path d="M2.5 11.5l3.3-3.2 2.4 2.2 2.3-2.3 3 3" /></Icon>,
+  plus: () => <Icon><path d="M8 3v10M3 8h10" /></Icon>,
+  duplicate: () => <Icon><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 3.5V3a.5.5 0 0 0-.5-.5H3a.5.5 0 0 0-.5.5v7a.5.5 0 0 0 .5.5h.5" /></Icon>,
   play: () => <Icon><path d="M5 3.5v9l7-4.5z" /></Icon>,
   chevronLeft: () => <Icon><path d="M10 3.5 5.5 8l4.5 4.5" /></Icon>,
   chevronRight: () => <Icon><path d="M6 3.5 10.5 8 6 12.5" /></Icon>,
@@ -78,7 +79,6 @@ export const Icons = {
   code: () => <Icon><path d="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.2 2.5 6.8 13.5" /></Icon>,
   swap: () => <Icon><path d="M2.5 5.5h11M11 3l2.5 2.5L11 8M13.5 10.5h-11M5 8l-2.5 2.5L5 13" /></Icon>,
   subgraph: () => <Icon><rect x="1.5" y="2" width="13" height="12" rx="1.5" /><path d="M1.5 5h13" /><rect x="4.5" y="7.5" width="7" height="4" rx="0.8" /></Icon>,
-  // Toolbar
   newFile: () => <Icon><path d="M9.5 1.5H4A1.5 1.5 0 0 0 2.5 3v10A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5.5z" /><path d="M9.5 1.5v4h4M8 7.5v4M6 9.5h4" /></Icon>,
   folder: () => <Icon><path d="M1.5 4.5A1.5 1.5 0 0 1 3 3h3l1.5 1.5H13A1.5 1.5 0 0 1 14.5 6v6A1.5 1.5 0 0 1 13 13.5H3A1.5 1.5 0 0 1 1.5 12z" /></Icon>,
   save: () => <Icon><path d="M3 1.5h8l3.5 3.5v8a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 13V3A1.5 1.5 0 0 1 3 1.5z" /><path d="M4.5 1.5v3.5h6v-3.5M4.5 14.5v-5h7v5" /></Icon>,
@@ -86,17 +86,24 @@ export const Icons = {
   barUp: () => <Icon><path d="M2.5 2.5h11M8 13.5V6M5 9l3-3 3 3" /></Icon>,
   barDown: () => <Icon><path d="M2.5 13.5h11M8 2.5V10M5 7l3 3 3-3" /></Icon>,
   chevronDown: () => <Icon width={10} height={10} strokeWidth={1.8}><path d="M4 6l4 4 4-4" /></Icon>,
-  // Layout engines
+  sparkles: () => <Icon><path d="M6 1.8 7.1 4.9 10.2 6 7.1 7.1 6 10.2 4.9 7.1 1.8 6 4.9 4.9z" /><path d="M11.8 8.6l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" /></Icon>,
+  send: () => <Icon><path d="M14.2 1.8 6.8 9.2M14.2 1.8 9.6 14.2 6.8 9.2 1.8 6.4z" /></Icon>,
+  stop: () => <Icon><rect x="4" y="4" width="8" height="8" rx="1.5" /></Icon>,
+  settings: () => <Icon><path d="M2 5h5.5M10.5 5H14M2 11h2.5M7.5 11H14" /><circle cx="9" cy="5" r="1.7" /><circle cx="6" cy="11" r="1.7" /></Icon>,
+  check: () => <Icon><path d="M3 8.5 6.2 11.8 13 5" /></Icon>,
+  expand: () => <Icon><path d="M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5 9.5 6.5M2.5 13.5 6.5 9.5" /></Icon>,
+  dock: () => <Icon><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M9.5 3.1v9.8h3a.9.9 0 0 0 .9-.9V4a.9.9 0 0 0-.9-.9z" fill="currentColor" stroke="none" /></Icon>,
+  float: () => <Icon><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><rect x="8" y="8" width="4.5" height="4" rx="0.8" fill="currentColor" stroke="none" /></Icon>,
+  newChat: () => <Icon><path d="M13.5 8.5v3.5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5h3.5" /><path d="M11.6 2.4a1.3 1.3 0 0 1 1.9 1.9L8.6 9.2l-2.4.6.6-2.4z" /></Icon>,
+  collapse: () => <Icon><path d="M13 6.5H9.5V3M3 9.5h3.5V13M9.5 6.5 13.5 2.5M6.5 9.5 2.5 13.5" /></Icon>,
   hierarchical: () => <Icon><circle cx="8" cy="3" r="1.6" /><circle cx="3.5" cy="13" r="1.6" /><circle cx="8" cy="13" r="1.6" /><circle cx="12.5" cy="13" r="1.6" /><path d="M8 4.6v6.8M8 8H3.5v3.4M8 8h4.5v3.4" /></Icon>,
   adaptive: () => <Icon><circle cx="4" cy="3" r="1.6" /><circle cx="4" cy="13" r="1.6" /><circle cx="12" cy="13" r="1.6" /><path d="M4 4.6v6.8M4 7.5c0 2.5 2 3 4 3s4 .3 4 .9" /></Icon>,
   flowchart: () => <Icon><rect x="5" y="1.5" width="6" height="3.5" rx="0.8" /><path d="M8 5v2.5M8 7.5 11 10 8 12.5 5 10z" /><path d="M8 12.5v2" /></Icon>,
 };
 
-// Flowchart shape icon (from the registry)
 export function ShapeIcon({ shape }: { shape: FlowShape }) {
   const def = flowShapeOf(shape);
   const { w, h } = def.size(28, 14);
-  // Fit in 13 x 10
   const s = Math.min(13 / w, 10 / h, 1);
   const bw = w * s;
   const bh = h * s;

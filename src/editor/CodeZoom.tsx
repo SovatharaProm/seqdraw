@@ -8,7 +8,6 @@ function setSize(size: number) {
   requestAnimationFrame(() => getEditorView()?.requestMeasure());
 }
 
-// ⌘+ / ⌘- / ⌘0 inside the code panel
 export function codeZoomKey(e: KeyboardEvent) {
   if (!(e.metaKey || e.ctrlKey)) return;
   const { size } = usePanel.getState();
@@ -20,14 +19,13 @@ export function codeZoomKey(e: KeyboardEvent) {
   e.stopPropagation();
 }
 
-// Code text size
 export function CodeZoom() {
   const size = usePanel((s) => s.size);
   return (
     <span className="code-zoom" role="group" aria-label="Code text size">
-      <button onClick={() => setSize(size - 1)} disabled={size <= CODE_SIZE_RANGE[0]} title={keys('Smaller code text (⌘−)')} aria-label="Smaller code text">−</button>
-      <button className="code-zoom-pct" onClick={() => setSize(CODE_SIZE)} title={keys('Reset code text size (⌘0)')}>{Math.round((size / CODE_SIZE) * 100)}%</button>
-      <button onClick={() => setSize(size + 1)} disabled={size >= CODE_SIZE_RANGE[1]} title={keys('Larger code text (⌘+)')} aria-label="Larger code text">+</button>
+      <button onClick={() => setSize(size - 1)} disabled={size <= CODE_SIZE_RANGE[0]} data-tip={keys('Smaller code text (⌘−)')} aria-label="Smaller code text">−</button>
+      <button className="code-zoom-pct" onClick={() => setSize(CODE_SIZE)} data-tip={keys('Reset code text size (⌘0)')}>{Math.round((size / CODE_SIZE) * 100)}%</button>
+      <button onClick={() => setSize(size + 1)} disabled={size >= CODE_SIZE_RANGE[1]} data-tip={keys('Larger code text (⌘+)')} aria-label="Larger code text">+</button>
     </span>
   );
 }

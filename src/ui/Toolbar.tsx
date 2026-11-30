@@ -1,14 +1,14 @@
 import { useState } from 'react';
+import { usePages } from '../state/pages';
 import { useStore } from '../state/store';
 import { EXAMPLES } from './examples';
 import { useAppearance } from '../state/appearance';
 import { Icons, Logo } from './icons';
 import { IconButton } from './components/Button';
 import { Menu } from './components/Menu';
-import { exportAs, newDiagram, openDialog, save, type ExportFormat } from './fileActions';
+import { exportAs, newPage, newProject, openDialog, save, type ExportFormat } from './fileActions';
 import { keys } from '../lib/platform';
 
-// Light / dark switch (the diagram theme follows)
 function AppearanceToggle() {
   const dark = useAppearance((s) => s.appearance === 'dark');
   return (
@@ -28,9 +28,12 @@ const QUALITY: [number, string][] = [
 function ExportMenu() {
   const [embed, setEmbed] = useState(true);
   const [scale, setScale] = useState(2);
-  const item = (format: ExportFormat, label: string, hint: string, close: () => void) => (
+  const pageCount = usePages((s) => s.pages.length);
+  const several = pageCount > 1;
+  const item = (format: ExportFormat, label: string, hint: string, tip: string, close: () => void) => (
     <button
       className="menu-item"
+      data-tip={tip}
       onClick={() => {
         close();
         exportAs(format, { embed, scale });
@@ -45,12 +48,13 @@ function ExportMenu() {
       {(close) => (
         <>
           <div className="menu-section">Image</div>
-          {item('png', 'PNG', QUALITY.find(([s]) => s === scale)![1].toLowerCase(), close)}
-          {item('png-transparent', 'PNG (transparent)', 'no background', close)}
-          {item('svg', 'SVG', 'vector, scalable', close)}
-          {item('pdf', 'PDF', 'vector, print-ready', close)}
+          {item('png', 'PNG', QUALITY.find(([s]) => s === scale)![1].toLowerCase(), 'Image for docs, slides and chat', close)}
+          {item('png-transparent', 'PNG (transparent)', 'no background', 'PNG with no background, for dark slides or overlays', close)}
+          {item('svg', 'SVG', 'vector, scalable', 'Stays sharp at any size, and opens in Figma or Illustrator', close)}
+          {item('pdf', 'PDF', 'vector, print-ready', 'Vector PDF of this page, to print or attach', close)}
+          {several && item('pdf-all', 'PDF (all pages)', `${pageCount} pages, one file`, 'Every page that has a diagram, one per PDF page', close)}
           <div className="menu-options">
-            <label className="menu-option" title="Hide the project inside the image so you can drop it back into SeqDraw and keep editing">
+            <label className="menu-option" data-tip="Hide the project inside the image so you can drop it back into SeqDraw and keep editing">
               <input type="checkbox" checked={embed} onChange={(e) => setEmbed(e.target.checked)} />
               <span>
                 Keep editable
@@ -69,11 +73,13 @@ function ExportMenu() {
               <small>Higher is sharper, but a bigger file. SVG and PDF are always sharp.</small>
             </label>
           </div>
+          <div className="menu-section">Share</div>
+          {item('copy-link', 'Copy share link', 'no upload', 'The whole project travels inside the link, after the #, which is never sent to a server. Anyone who opens it gets their own copy.', close)}
           <div className="menu-section">Code</div>
-          {item('mmd', 'Mermaid file (.mmd)', 'plain text', close)}
-          {item('copy-code', 'Copy Mermaid code', 'clipboard', close)}
-          {item('copy-markdown', 'Copy as Markdown', '```mermaid block', close)}
-          {item('copy-svg', 'Copy SVG markup', 'clipboard', close)}
+          {item('mmd', 'Mermaid file (.mmd)', 'plain text', 'Download the Mermaid code as a .mmd file', close)}
+          {item('copy-code', 'Copy Mermaid code', 'clipboard', 'Paste it into GitHub, Notion or the Mermaid Live Editor', close)}
+          {item('copy-markdown', 'Copy as Markdown', '```mermaid block', 'A fenced block that renders in GitHub and GitLab Markdown', close)}
+          {item('copy-svg', 'Copy SVG markup', 'clipboard', 'Paste the vector into HTML or a design tool', close)}
         </>
       )}
     </Menu>
@@ -95,19 +101,19 @@ export function Toolbar({ onHelp }: { onHelp: () => void }) {
       </div>
       <div className="file-name">
         <input value={fileName} onChange={(e) => setFileName(e.target.value)} aria-label="Diagram name" spellCheck={false} />
-        {dirty && <span className="dirty" title="Unsaved changes">●</span>}
+        {dirty && <span className="dirty" data-tip="Unsaved changes">●</span>}
       </div>
 
       <div className="tool-group">
-        <Menu label={<><Icons.newFile /> New</>} title="Start a new diagram">
+        <Menu label={<><Icons.newFile /> New</>} title="Add a page, or start a new project">
           {(close) => (
             <>
-              <div className="menu-section">Blank</div>
-              <button className="menu-item" onClick={() => (close(), newDiagram('', 'untitled', 'draw'))}>
+              <div className="menu-section">Blank page</div>
+              <button className="menu-item" data-tip="Add an empty page and draw with shapes from the palette" onClick={() => (close(), newPage('', undefined, 'draw'))}>
                 <span>Draw</span>
                 <small>shapes on the canvas</small>
               </button>
-              <button className="menu-item" onClick={() => (close(), newDiagram('', 'untitled', 'code'))}>
+              <button className="menu-item" data-tip="Add an empty page and type Mermaid" onClick={() => (close(), newPage('', undefined, 'code'))}>
                 <span>Write code</span>
                 <small>Mermaid syntax</small>
               </button>
@@ -115,17 +121,22 @@ export function Toolbar({ onHelp }: { onHelp: () => void }) {
                 <div key={group}>
                   <div className="menu-section">{group === 'Sequence' ? 'Sequence diagrams' : 'Flowcharts'}</div>
                   {EXAMPLES.filter((ex) => ex.group === group).map((ex) => (
-                    <button key={ex.name} className="menu-item" onClick={() => (close(), newDiagram(ex.code))}>
+                    <button key={ex.name} className="menu-item" data-tip="Add this example as a new page. Your other pages stay." onClick={() => (close(), newPage(ex.code, ex.name))}>
                       <span>{ex.name}</span>
                     </button>
                   ))}
                 </div>
               ))}
+              <div className="menu-section">Project</div>
+              <button className="menu-item" data-tip="Close every page and start over with one empty page" onClick={() => (close(), newProject())}>
+                <span>New project</span>
+                <small>removes all pages</small>
+              </button>
             </>
           )}
         </Menu>
-        <button onClick={openDialog} title={keys('Open a .seqd, .mmd, or editable PNG/SVG file (⌘O)')}><Icons.folder /> Open</button>
-        <button className="primary" onClick={() => save()} title={keys('Save a .seqd file you can reopen later (⌘S)')}><Icons.save /> Save</button>
+        <button onClick={openDialog} data-tip={keys('Open a .seqd, .mmd, or editable PNG/SVG file (⌘O)')}><Icons.folder /> Open</button>
+        <button className="primary" onClick={() => save()} data-tip={keys('Save a .seqd file you can reopen later (⌘S)')}><Icons.save /> Save</button>
         <ExportMenu />
       </div>
 

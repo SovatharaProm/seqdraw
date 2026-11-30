@@ -1,4 +1,3 @@
-// Flowchart parser
 import { readConfig } from '../core/parser';
 import type { ParseError } from '../core/model';
 import type { FlowDir, FlowDoc, FlowEdge, FlowLine, FlowNode, FlowStatement, FlowSubgraph, Link, LinkEnd, LinkStroke, NodeRef } from './model';
@@ -19,12 +18,9 @@ const RE = {
   other: /^(click|accTitle|accDescr|call|href)\b/,
 };
 
-// Node id
 const ID = /^[\p{L}\p{N}_]+(?:[.\-][\p{L}\p{N}_]+)*/u;
 
-// Complete link token
 const LINK = /^([<ox])?(-{2,}>|-{2,}[ox](?=[\s|]|$)|-{3,}|-\.+->|-\.+-[ox](?=[\s|]|$)|-\.+-|={2,}>|={2,}[ox](?=[\s|]|$)|={3,}|~{3,})/;
-// Inline text link start
 const LINK_START = /^([<ox])?(--|==|-\.)(?=\s)/;
 const LINK_END: Record<string, RegExp> = {
   '--': /(-{2,}>|-{2,}[ox]|-{3,})(?=[\s\p{L}\p{N}_"]|$)/u,
@@ -34,7 +30,6 @@ const LINK_END: Record<string, RegExp> = {
 
 const HEAD: Record<string, LinkEnd> = { '>': 'arrow', '<': 'arrow', o: 'circle', x: 'cross' };
 
-// Link token -> spec
 function linkSpec(start: string | undefined, body: string): Omit<Link, 'text' | 'inline'> {
   const last = body[body.length - 1];
   const end = HEAD[last] ?? 'none';
@@ -59,13 +54,11 @@ const unquote = (t: string) => {
   return /^".*"$/s.test(s) ? s.slice(1, -1) : s;
 };
 
-// Node reference
 function readNode(text: string, pos: number): { ref: NodeRef; pos: number } | null {
   const m = text.slice(pos).match(ID);
   if (!m || m[0] === 'end') return null;
   const ref: NodeRef = { id: m[0] };
   pos += m[0].length;
-  // @{ shape: ... }
   if (text.startsWith('@{', pos)) {
     const close = text.indexOf('}', pos);
     if (close < 0) return null;
@@ -99,7 +92,6 @@ function readNode(text: string, pos: number): { ref: NodeRef; pos: number } | nu
       pos = best.at + best.shape.close.length;
     }
   }
-  // :::class
   const cls = text.slice(pos).match(/^:::([\w-]+)/);
   if (cls) {
     ref.classes = [cls[1]];
@@ -108,7 +100,6 @@ function readNode(text: string, pos: number): { ref: NodeRef; pos: number } | nu
   return { ref, pos };
 }
 
-// Link with optional label
 function readLink(text: string, pos: number): { link: Link; pos: number } | null {
   const rest = text.slice(pos);
   let m = rest.match(LINK);
@@ -134,7 +125,6 @@ function readLink(text: string, pos: number): { link: Link; pos: number } | null
   return { link, pos: pos + m[0].length + e.index + e[1].length };
 }
 
-// Node chain
 function readChain(text: string): (FlowStatement & { type: 'chain' }) | null {
   const groups: NodeRef[][] = [];
   const links: Link[] = [];
@@ -167,7 +157,6 @@ function readChain(text: string): (FlowStatement & { type: 'chain' }) | null {
   return { type: 'chain', groups, links };
 }
 
-// Split on `;` outside quotes and brackets
 function splitStatements(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
@@ -186,7 +175,6 @@ function splitStatements(text: string): string[] {
   return parts.map((p) => p.trim()).filter(Boolean);
 }
 
-// Subgraph header
 function readSubgraph(rest: string | undefined, line: number): FlowStatement {
   const t = (rest ?? '').trim();
   if (!t) return { type: 'subgraph', id: `subGraph${line}` };
@@ -226,7 +214,6 @@ function parseFlowLines(code: string): FlowLine[] {
   }));
 }
 
-// Analyze flowchart
 export function analyzeFlow(lines: FlowLine[]): FlowDoc {
   const nodes: FlowNode[] = [];
   const byId = new Map<string, FlowNode>();
@@ -239,7 +226,6 @@ export function analyzeFlow(lines: FlowLine[]): FlowDoc {
   const linkStyles: { indices: number[] | 'default'; style: string }[] = [];
   let dir: FlowDir = 'TB';
   let sawHeader = false;
-  // Open subgraphs with their mentions
   const stack: { sg: FlowSubgraph; ids: Set<string> }[] = [];
 
   const touch = (ref: NodeRef, line: number) => {
@@ -283,7 +269,6 @@ export function analyzeFlow(lines: FlowLine[]): FlowDoc {
         }
         top.sg.endLine = i;
         subgraphs.push(top.sg);
-        // Innermost subgraph wins
         for (const id of top.ids) {
           const n = byId.get(id);
           if (n && n.parent === undefined) n.parent = top.sg.id;
@@ -331,7 +316,6 @@ export function analyzeFlow(lines: FlowLine[]): FlowDoc {
   });
   for (const o of stack) errors.push({ line: o.sg.line, message: `Subgraph "${o.sg.title}" is never closed with "end"` });
 
-  // Subgraph ids are not nodes
   const sgIds = new Set(subgraphs.map((s) => s.id));
   const realNodes = nodes.filter((n) => !sgIds.has(n.id) || n.declLine !== undefined);
 

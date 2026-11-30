@@ -1,4 +1,3 @@
-// Sequence diagram inspector
 import { fromMermaidText, toMermaidText } from '../../core/measure';
 import { ARROW_SPECS, arrowToken, type ArrowToken, type HeadStyle, type LineStyle, type Statement } from '../../core/model';
 import { PARTICIPANT_SHAPES } from '../../core/participants';

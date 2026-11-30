@@ -1,4 +1,3 @@
-// Properties of the selection
 import { useStore } from '../../state/store';
 import { FlowInspector } from './FlowInspector';
 import { GroupPanel } from './GroupPanel';

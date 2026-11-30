@@ -1,17 +1,14 @@
-// Adaptive layout: ELK layered (Mermaid's `layout: elk`), loaded on demand
 import type { FlowLayout, Pt } from './layout';
 import type { FlowDir, FlowDoc } from './model';
 
 type Box = { x: number; y: number; width: number; height: number };
 
-// Positions and routes from ELK
 export interface AutoLayout {
   nodes: Record<string, Pt>;
   edges: Record<number, { points: Pt[]; label?: Pt }>;
   clusters: Record<string, Box>;
 }
 
-// Layout engines (registry)
 export const LAYOUT_ENGINES = [
   { id: 'dagre', name: 'Hierarchical', hint: 'Arranges nodes in ordered levels following their hierarchy.' },
   { id: 'elk', name: 'Adaptive', hint: 'Rearranges nodes based on their context to keep the diagram organized.' },
@@ -39,7 +36,6 @@ const OPTIONS = {
   'elk.edgeLabels.inline': 'true',
 };
 
-// What ELK's result depends on (cache key)
 export function layoutSignature(doc: FlowDoc, base: FlowLayout): string {
   return JSON.stringify([
     doc.dir,
@@ -51,19 +47,16 @@ export function layoutSignature(doc: FlowDoc, base: FlowLayout): string {
 
 type ElkNode = { id: string; width?: number; height?: number; x?: number; y?: number; children?: ElkNode[]; layoutOptions?: Record<string, string> };
 
-// Shared ELK instance
 let elkInstance: Promise<{ layout(graph: never): Promise<unknown> }> | null = null;
 const getElk = () => (elkInstance ??= import('elkjs/lib/elk.bundled.js').then(({ default: ELK }) => new ELK() as never));
 
 export async function elkLayout(doc: FlowDoc, base: FlowLayout): Promise<AutoLayout> {
   const elk = await getElk();
-  // Nest nodes inside their subgraphs
   const byId = new Map<string, ElkNode>();
   const root: ElkNode = { id: 'root', children: [], layoutOptions: { ...OPTIONS, 'elk.direction': DIRECTION[doc.dir] } };
   for (const s of doc.subgraphs) byId.set(s.id, { id: s.id, children: [], layoutOptions: { 'elk.padding': `[top=${TITLE_PAD},left=${PAD},bottom=${PAD},right=${PAD}]` } });
   for (const n of base.nodes) byId.set(n.id, { id: n.id, width: n.width, height: n.height });
   const parentOf = (id: string) => base.nodes.find((n) => n.id === id)?.parent ?? doc.subgraphs.find((s) => s.id === id)?.parent;
-  // Code order (ELK keeps it): a subgraph goes in where its first node appears
   const placed = new Set<string>();
   const place = (id: string) => {
     if (placed.has(id)) return;
@@ -74,7 +67,6 @@ export async function elkLayout(doc: FlowDoc, base: FlowLayout): Promise<AutoLay
   };
   base.nodes.forEach((n) => place(n.id));
   doc.subgraphs.forEach((sg) => place(sg.id));
-  // Empty subgraphs need a size
   for (const s of doc.subgraphs) {
     const n = byId.get(s.id)!;
     if (!n.children!.length) Object.assign(n, { width: 120, height: TITLE_PAD + 24 });
@@ -85,7 +77,6 @@ export async function elkLayout(doc: FlowDoc, base: FlowLayout): Promise<AutoLay
       id: `e${e.index}`,
       sources: [e.from],
       targets: [e.to],
-      // Needs text to be placed
       labels: e.labelBox ? [{ id: `l${e.index}`, text: e.label.join(' '), width: e.labelBox.width, height: e.labelBox.height, layoutOptions: { 'elk.edgeLabels.placement': 'CENTER' } }] : [],
     }));
   const out = await elk.layout({ ...root, edges } as never);

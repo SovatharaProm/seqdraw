@@ -1,17 +1,26 @@
 import { requestFit } from '../lib/fit';
-import { emptyOverrides } from '../core/model';
 import { download, pdfBlob, pngBlob, projectBlob, svgString } from '../io/export';
 import { PROJECT_EXT, baseName, openFile } from '../io/project';
-import { current as S, type ProjectData } from '../state/store';
+import { SHARE_SAFE_LENGTH, isShareHash, readShareHash, shareLink } from '../io/share';
+import { isBlankDiagram } from '../core/diagram';
+import { activeIndex, activePageName, blankPage, isBlankProject, loadProject, pagesData, usePages, type Project } from '../state/pages';
+import { current as S, settledLayout } from '../state/store';
 import { getEditorView } from '../editor/CodeEditor';
 import { usePanel } from '../state/panel';
 import { diagramTheme, diagramThemeId } from '../state/appearance';
 import { toast } from '../state/toast';
 
-const project = (): ProjectData => ({ code: S().code, overrides: S().overrides, theme: diagramThemeId() });
+const project = (): Project => {
+  S();
+  return { theme: diagramThemeId(), pages: pagesData(), active: activeIndex() };
+};
+const page = (): Project => ({ theme: diagramThemeId(), pages: [{ name: activePageName(), code: S().code, overrides: S().overrides }] });
+const exportName = () => {
+  const { fileName } = S();
+  return usePages.getState().pages.length > 1 ? `${fileName}-${activePageName().replace(/[\\/:*?"<>|\s]+/g, '-')}` : fileName;
+};
 const theme = diagramTheme;
 
-// Save handle
 type SaveHandle = { createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }>; name: string };
 let saveHandle: SaveHandle | null = null;
 const fsApi = window as unknown as {
@@ -22,14 +31,17 @@ function confirmDiscard(): boolean {
   return !S().dirty || window.confirm('You have unsaved changes. Discard them?');
 }
 
-export function newDiagram(code: string, name = 'untitled', mode?: 'draw' | 'code') {
-  if (!confirmDiscard()) return;
-  // Draw hides the code, Write shows it
+export function newPage(code = '', name?: string, mode?: 'draw' | 'code') {
   if (mode) usePanel.getState().setOpen(mode === 'code');
-  saveHandle = null;
-  S().load({ code, overrides: emptyOverrides() }, name);
-  requestAnimationFrame(requestFit);
+  usePages.getState().place({ name, code });
   if (mode === 'code') requestAnimationFrame(() => getEditorView()?.focus());
+}
+
+export function newProject() {
+  if (!confirmDiscard()) return;
+  saveHandle = null;
+  loadProject({ pages: [blankPage()] }, 'untitled');
+  requestAnimationFrame(requestFit);
 }
 
 export async function loadFile(file: File) {
@@ -37,7 +49,7 @@ export async function loadFile(file: File) {
   try {
     const data = await openFile(file);
     saveHandle = null;
-    S().load(data, baseName(file.name));
+    loadProject(data, baseName(file.name));
     requestAnimationFrame(requestFit);
     toast(`Opened ${file.name}`);
   } catch (e) {
@@ -76,12 +88,13 @@ export async function save(saveAs = false) {
   }
 }
 
-export type ExportFormat = 'svg' | 'png' | 'png-transparent' | 'pdf' | 'mmd' | 'copy-code' | 'copy-markdown' | 'copy-svg';
+export type ExportFormat = 'svg' | 'png' | 'png-transparent' | 'pdf' | 'pdf-all' | 'mmd' | 'copy-code' | 'copy-markdown' | 'copy-svg' | 'copy-link';
 
 export async function exportAs(format: ExportFormat, opts: { embed: boolean; scale: number }) {
-  const { code, fileName } = S();
+  const { code } = S();
+  const fileName = exportName();
   const layout = S().flowLayout ?? S().layout;
-  const embed = opts.embed ? project() : undefined;
+  const embed = opts.embed ? page() : undefined;
   try {
     switch (format) {
       case 'svg':
@@ -90,7 +103,19 @@ export async function exportAs(format: ExportFormat, opts: { embed: boolean; sca
       case 'png-transparent':
         return download(await pngBlob(layout, theme(), { scale: opts.scale, transparent: format === 'png-transparent', embed }), `${fileName}.png`);
       case 'pdf':
-        return download(await pdfBlob(layout, theme()), `${fileName}.pdf`);
+        return download(await pdfBlob([layout], theme()), `${fileName}.pdf`);
+      case 'pdf-all': {
+        const pages = pagesData().filter((p) => !isBlankDiagram(p.code));
+        if (!pages.length) return toast('Every page is empty, so there is nothing to export.', 'error');
+        return download(await pdfBlob(await Promise.all(pages.map(settledLayout)), theme()), `${S().fileName}.pdf`);
+      }
+      case 'copy-link': {
+        const link = await shareLink(project(), location.href);
+        await navigator.clipboard.writeText(link);
+        return link.length > SHARE_SAFE_LENGTH
+          ? toast(`Link copied, but it is ${link.length.toLocaleString()} characters long. Some chat apps cut long links off, so send the ${PROJECT_EXT} file if it does not open.`, 'error')
+          : toast('Share link copied. Anyone who opens it gets their own copy of every page.');
+      }
       case 'mmd':
         return download(code + '\n', `${fileName}.mmd`);
       case 'copy-code':
@@ -106,4 +131,18 @@ export async function exportAs(format: ExportFormat, opts: { embed: boolean; sca
   } catch (e) {
     toast(`Export failed: ${(e as Error).message}`, 'error');
   }
+}
+
+export async function openSharedLink() {
+  const { hash } = location;
+  if (!isShareHash(hash)) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const shared = await readShareHash(hash);
+  if (!shared) return toast('That share link is damaged or incomplete, so nothing was opened.', 'error');
+  if (isBlankProject()) {
+    saveHandle = null;
+    loadProject(shared, 'shared');
+  } else usePages.getState().append(shared.pages);
+  requestAnimationFrame(requestFit);
+  toast(shared.pages.length === 1 ? 'Opened the shared diagram' : `Opened ${shared.pages.length} shared pages`);
 }

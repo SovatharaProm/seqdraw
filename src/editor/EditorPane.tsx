@@ -5,7 +5,6 @@ import { CodeEditor } from './CodeEditor';
 import { EditorHeader, SnippetPanel, type EditorTab } from './SnippetMenu';
 import { StatusBar } from './StatusBar';
 
-// Code panel: tabs, editor or snippets, status
 export function EditorPane() {
   const [tab, setTab] = useState<EditorTab>('code');
   const size = usePanel((s) => s.size);

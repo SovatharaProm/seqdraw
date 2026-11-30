@@ -1,15 +1,18 @@
-// Browser storage (fails quietly: private mode, blocked storage)
 
-// Storage keys
 const STORAGE_KEYS = {
   draft: 'seqdraw.draft.v1',
   appearance: 'seqdraw.appearance',
   autoUpdate: 'seqdraw.autoUpdate',
   codeOpen: 'seqdraw.code.open',
   codeSize: 'seqdraw.code.size',
-  codeSplit: 'seqdraw.code.split',
+  codeWidth: 'seqdraw.code.width',
   zoomBar: 'seqdraw.zoomBar',
   fitText: 'seqdraw.fitText',
+  aiOpen: 'seqdraw.ai.open',
+  aiSize: 'seqdraw.ai.size',
+  aiLayout: 'seqdraw.ai.layout',
+  aiKey: 'seqdraw.ai.key',
+  aiModel: 'seqdraw.ai.model',
 } as const;
 
 export type StorageKey = keyof typeof STORAGE_KEYS;
@@ -26,7 +29,6 @@ export function writeString(key: StorageKey, value: string) {
   try {
     localStorage.setItem(STORAGE_KEYS[key], value);
   } catch {
-    // ignore
   }
 }
 
