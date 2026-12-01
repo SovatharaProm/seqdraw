@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { requestFit } from '../lib/fit';
+import { usePages } from '../state/pages';
 import { useStore } from '../state/store';
 import { openDialog, save } from '../ui/fileActions';
 
-// ⌘ key bindings
 const BINDINGS: { match: (k: string, e: KeyboardEvent) => boolean; run: (e: KeyboardEvent) => void }[] = [
   { match: (k) => k === 's', run: (e) => save(e.shiftKey) },
   { match: (k) => k === 'o', run: () => openDialog() },
@@ -15,6 +15,10 @@ const BINDINGS: { match: (k: string, e: KeyboardEvent) => boolean; run: (e: Keyb
 export function useGlobalShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.metaKey && !e.ctrlKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+        e.preventDefault();
+        return usePages.getState().step(e.key === 'PageUp' ? -1 : 1);
+      }
       if (!(e.metaKey || e.ctrlKey)) return;
       const k = e.key.toLowerCase();
       const b = BINDINGS.find((q) => q.match(k, e));

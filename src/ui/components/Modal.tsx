@@ -5,7 +5,6 @@ import { IconButton } from './Button';
 
 const OUT_MS = 140;
 
-// Dialog with fade, X and Escape
 export function Modal({ label, className = '', onClose, children }: { label: string; className?: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode) }) {
   const { leaving: closing, leave } = useExitAnimation(OUT_MS);
   const box = useRef<HTMLDivElement>(null);

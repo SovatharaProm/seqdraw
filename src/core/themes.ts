@@ -1,10 +1,8 @@
-// Diagram themes: Redux color, one per app appearance
 
 export interface Theme {
   name: string;
   dark: boolean;
   fontFamily: string;
-  // Label weight
   labelWeight: 'normal' | 'bold' | number;
   radius: number;
   strokeWidth: number;
@@ -12,7 +10,6 @@ export interface Theme {
   text: string;
   participantFill: string;
   participantStroke: string;
-  // Per-participant colors
   palette?: { fill: string; stroke: string }[];
   lifeline: string;
   message: string;
@@ -24,24 +21,21 @@ export interface Theme {
   activationStroke: string;
   numberFill: string;
   numberText: string;
-  // Message / lifeline width
   lineWidth?: number;
-  // Frame border dash
   frameDash?: string;
 }
 
 const MODERN_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-// Tailwind 50 / 400 (as in Mermaid's redux-color)
 const LIGHT_PALETTE = [
-  { fill: '#fdf4ff', stroke: '#e879f9' }, // fuchsia
-  { fill: '#f0fdfa', stroke: '#2dd4bf' }, // teal
-  { fill: '#fff7ed', stroke: '#fb923c' }, // orange
-  { fill: '#ecfeff', stroke: '#22d3ee' }, // cyan
-  { fill: '#f0fdf4', stroke: '#4ade80' }, // green
-  { fill: '#f5f3ff', stroke: '#a78bfa' }, // violet
-  { fill: '#fff1f2', stroke: '#fb7185' }, // rose
-  { fill: '#f0f9ff', stroke: '#38bdf8' }, // sky
+  { fill: '#fdf4ff', stroke: '#e879f9' },
+  { fill: '#f0fdfa', stroke: '#2dd4bf' },
+  { fill: '#fff7ed', stroke: '#fb923c' },
+  { fill: '#ecfeff', stroke: '#22d3ee' },
+  { fill: '#f0fdf4', stroke: '#4ade80' },
+  { fill: '#f5f3ff', stroke: '#a78bfa' },
+  { fill: '#fff1f2', stroke: '#fb7185' },
+  { fill: '#f0f9ff', stroke: '#38bdf8' },
 ];
 
 const DARK_PALETTE = [
@@ -105,11 +99,9 @@ export const THEMES: Record<ThemeId, Theme> = {
   'redux-dark-color': { ...reduxDark, name: 'Redux dark color', palette: DARK_PALETTE, noteFill: '#3a3420', noteStroke: '#d6b544' },
 };
 
-// Theme for the app appearance
 export const themeIdFor = (dark: boolean): ThemeId => (dark ? 'redux-dark-color' : 'redux-color');
 export const themeFor = (dark: boolean): Theme => THEMES[themeIdFor(dark)];
 
-// Participant colors
 export function participantColors(t: Theme, index: number): { fill: string; stroke: string } {
   return t.palette ? t.palette[index % t.palette.length] : { fill: t.participantFill, stroke: t.participantStroke };
 }

@@ -14,8 +14,14 @@ export function formatStatement(s: Statement): string {
     case 'participant': {
       const { keyword, meta } = declarationOf(s.kind);
       const alias = s.alias && s.alias !== s.id ? ` as ${s.alias}` : '';
-      return `${keyword} ${s.id}${meta}${alias}`;
+      return `${s.create ? 'create ' : ''}${keyword} ${s.id}${meta}${alias}`;
     }
+    case 'box':
+      return ['box', s.color, s.label].filter(Boolean).join(' ');
+    case 'boxEnd':
+      return 'end';
+    case 'destroy':
+      return `destroy ${s.actor}`;
     case 'message':
       return `${s.from}${s.arrow}${s.activation ?? ''}${s.to}: ${s.text}`;
     case 'note':
@@ -37,16 +43,15 @@ export function formatStatement(s: Statement): string {
   }
 }
 
-// Serialize lines
 export function serialize(lines: Line[]): string {
   const unit = detectIndentUnit(lines);
   let depth = 0;
   return lines
     .map((l) => {
       const s = l.stmt;
-      const own = s.type === 'end' || s.type === 'branch' ? depth - 1 : depth;
-      if (s.type === 'block') depth++;
-      if (s.type === 'end') depth = Math.max(0, depth - 1);
+      const own = s.type === 'end' || s.type === 'boxEnd' || s.type === 'branch' ? depth - 1 : depth;
+      if (s.type === 'block' || s.type === 'box') depth++;
+      if (s.type === 'end' || s.type === 'boxEnd') depth = Math.max(0, depth - 1);
       if (l.raw !== null) return l.raw;
       if (s.type === 'blank') return '';
       if (s.type === 'frontmatter') return s.text;

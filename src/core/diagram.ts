@@ -1,13 +1,10 @@
-// Diagram kind
 export type DiagramKind = 'sequence' | 'flowchart';
 
-// Kind registry
 export const DIAGRAM_KINDS: Record<DiagramKind, { name: string; header: string; docs: string }> = {
   sequence: { name: 'Sequence diagram', header: 'sequenceDiagram', docs: 'https://mermaid.js.org/syntax/sequenceDiagram.html' },
   flowchart: { name: 'Flowchart', header: 'flowchart TD', docs: 'https://mermaid.js.org/syntax/flowchart.html' },
 };
 
-// First statement decides
 export function detectKind(code: string): DiagramKind {
   const lines = code.split(/\r?\n/);
   let i = 0;
@@ -27,7 +24,6 @@ export function detectKind(code: string): DiagramKind {
 
 const HEADER = /^(sequenceDiagram|(flowchart|graph)(\s+\S+)?)\s*;?$/;
 
-// Frontmatter end (line index after it)
 function bodyStart(lines: string[]): number {
   let i = 0;
   while (i < lines.length && !lines[i].trim()) i++;
@@ -37,11 +33,9 @@ function bodyStart(lines: string[]): number {
   return i + 1;
 }
 
-// Last blank check (run by several store selectors per update)
 let blankFor: string | null = null;
 let blankResult = true;
 
-// Nothing drawn yet
 export function isBlankDiagram(code: string): boolean {
   if (code === blankFor) return blankResult;
   const lines = code.split(/\r?\n/);
@@ -53,7 +47,6 @@ export function isBlankDiagram(code: string): boolean {
   return blankResult;
 }
 
-// Blank code with a kind's header
 export function startCode(code: string, kind: DiagramKind): string {
   const lines = code.split(/\r?\n/);
   const start = bodyStart(lines);

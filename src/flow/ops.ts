@@ -1,4 +1,3 @@
-// Flowchart line operations
 import type { FlowDir, FlowDoc, FlowLine, FlowShape, FlowStatement, Link, NodeRef } from './model';
 import { analyzeFlow } from './parser';
 
@@ -11,7 +10,6 @@ const defaultLink = (): Link => ({ stroke: 'normal', start: 'none', end: 'arrow'
 type Mapped = FlowStatement | FlowStatement[] | null;
 const list = (m: Mapped): FlowStatement[] => (m ? (Array.isArray(m) ? m : [m]) : []);
 
-// Map statements of a line (handles `;` lines)
 function mapLine(lines: FlowLine[], i: number, part: number, fn: (s: FlowStatement) => Mapped): FlowLine[] {
   const s = lines[i].stmt;
   const out = lines.slice();
@@ -21,15 +19,12 @@ function mapLine(lines: FlowLine[], i: number, part: number, fn: (s: FlowStateme
     else out[i] = fresh(parts.length === 1 ? parts[0] : { type: 'multi', parts });
     return out;
   }
-  // Several statements -> several lines
   out.splice(i, 1, ...list(fn(s)).map(fresh));
   return out;
 }
 
-// Parts of a line
 const partsOf = (s: FlowStatement): FlowStatement[] => (s.type === 'multi' ? s.parts : [s]);
 
-// Content end
 function flowContentEnd(lines: FlowLine[]): number {
   let i = lines.length;
   while (i > 0 && lines[i - 1].stmt.type === 'blank') i--;
@@ -37,7 +32,6 @@ function flowContentEnd(lines: FlowLine[]): number {
   return Math.max(i, header + 1);
 }
 
-// Insert before styles
 function insertAt(lines: FlowLine[], at: number, stmts: FlowStatement[]): FlowLine[] {
   const out = lines.slice();
   out.splice(at, 0, ...stmts.map(fresh));
@@ -46,7 +40,6 @@ function insertAt(lines: FlowLine[], at: number, stmts: FlowStatement[]): FlowLi
 
 const STYLING = new Set(['classDef', 'class', 'style', 'linkStyle', 'other']);
 
-// Line for new content (before trailing style lines)
 export function flowInsertLine(doc: FlowDoc, subgraph?: string): number {
   if (subgraph) {
     const sg = doc.subgraphs.find((s) => s.id === subgraph);
@@ -66,7 +59,6 @@ export function uniqueNodeId(doc: FlowDoc, base = 'n'): string {
   return `${base}${k}`;
 }
 
-// Ref holding a node's label
 function labelRef(doc: FlowDoc, id: string): { line: number; part: number } | null {
   const n = doc.nodes.find((x) => x.id === id);
   if (!n) return null;
@@ -81,7 +73,6 @@ function labelRef(doc: FlowDoc, id: string): { line: number; part: number } | nu
   return null;
 }
 
-// Patch the defining ref
 function patchRef(doc: FlowDoc, id: string, fn: (r: NodeRef) => NodeRef): FlowLine[] {
   const at = labelRef(doc, id);
   if (!at) return doc.lines;
@@ -89,7 +80,6 @@ function patchRef(doc: FlowDoc, id: string, fn: (r: NodeRef) => NodeRef): FlowLi
   return mapLine(doc.lines, at.line, at.part, (s) => {
     if (s.type !== 'chain') return s;
     let done = false;
-    // Last defining ref
     const groups = s.groups.map((g) => g.slice());
     for (let gi = groups.length - 1; gi >= 0 && !done; gi--) {
       for (let ri = groups[gi].length - 1; ri >= 0 && !done; ri--) {
@@ -104,11 +94,9 @@ function patchRef(doc: FlowDoc, id: string, fn: (r: NodeRef) => NodeRef): FlowLi
   });
 }
 
-// Bracket form (drops `@{}`)
 const bracket = (r: NodeRef, patch: Partial<NodeRef>): NodeRef => ({ id: r.id, shape: r.shape ?? 'rect', text: r.text, classes: r.classes, ...patch });
 
 export function setNodeLabel(doc: FlowDoc, id: string, label: string): FlowLine[] {
-  // Cleared: blank shape
   return patchRef(doc, id, (r) => bracket(r, { text: label.trim() || ' ' }));
 }
 
@@ -131,7 +119,6 @@ export function addEdge(doc: FlowDoc, from: string, to: string, link: Link = def
   return { lines: insertAt(doc.lines, line, [{ type: 'chain', groups: [[{ id: from }], [{ id: to }]], links: [link] }]), line };
 }
 
-// Split a chain into single edges
 function explode(s: Chain): Chain[] {
   const out: Chain[] = [];
   const defined = new Set<string>();
@@ -147,20 +134,17 @@ function explode(s: Chain): Chain[] {
   return out;
 }
 
-// Rewrite an edge's chain
 function rewriteEdge(doc: FlowDoc, index: number, fn: (c: Chain) => Chain | null): FlowLine[] {
   const e = doc.edges[index];
   if (!e) return doc.lines;
   return mapLine(doc.lines, e.line, e.part, (s) => {
     if (s.type !== 'chain') return s;
     const pieces = explode(s);
-    // Find exploded edge
     const target = pieces.findIndex((p) => p.groups[0][0].id === e.from && p.groups[1][0].id === e.to && s.links.indexOf(p.links[0]) === e.link);
     if (target < 0) return s;
     const next = pieces.flatMap((p, i) => {
       if (i !== target) return [p];
       const r = fn(p);
-      // Keep dropped endpoints that carry labels
       const kept = r ? r.groups.flat().map((x) => x.id) : [];
       const orphans = p.groups.flat().filter((x) => (x.text !== undefined || x.shape) && !kept.includes(x.id)).map((x): Chain => ({ type: 'chain', groups: [[x]], links: [] }));
       return r ? [r, ...orphans] : orphans;
@@ -169,10 +153,8 @@ function rewriteEdge(doc: FlowDoc, index: number, fn: (c: Chain) => Chain | null
   });
 }
 
-// Rejoin simple chains
 function merge(pieces: Chain[]): FlowStatement[] {
   if (pieces.length <= 1) return pieces;
-  // Re-chain A-->B, B-->C
   const out: Chain = { type: 'chain', groups: [pieces[0].groups[0]], links: [] };
   let ok = true;
   for (const p of pieces) {
@@ -196,7 +178,6 @@ export function setEdge(doc: FlowDoc, index: number, patch: Partial<Link> & { fr
   if (!e) return doc.lines;
   const { from, to, ...linkPatch } = patch;
   if (from === undefined && to === undefined) {
-    // Patch the link in place
     return mapLine(doc.lines, e.line, e.part, (s) => (s.type === 'chain' ? { ...s, links: s.links.map((l, k) => (k === e.link ? { ...l, ...linkPatch } : l)) } : s));
   }
   return rewriteEdge(doc, index, (c) => ({
@@ -216,11 +197,9 @@ export function deleteEdge(doc: FlowDoc, index: number): FlowLine[] {
   const e = doc.edges[index];
   if (!e) return doc.lines;
   const lines = rewriteEdge(doc, index, () => null);
-  // Keep orphaned nodes
   const after = analyzeFlow(lines);
   const missing = [e.from, e.to].filter((id) => doc.nodes.some((n) => n.id === id) && !after.nodes.some((n) => n.id === id));
   if (!missing.length) return lines;
-  // Sender before, receiver after
   const kept = lines.length === doc.lines.length;
   const node = (id: string): FlowStatement => ({ type: 'chain', groups: [[{ id }]], links: [] });
   let out = lines;
@@ -239,7 +218,6 @@ export function deleteNode(doc: FlowDoc, id: string): FlowLine[] {
           .map((p): Chain | null => {
             const groups = p.groups.map((g) => g.filter((r) => r.id !== id));
             if (groups.every((g) => g.length)) return { ...p, groups };
-            // Keep the other end's label
             const rest = groups.flat().filter((r) => r.text !== undefined || r.shape);
             return rest.length ? { type: 'chain', groups: [rest], links: [] } : null;
           })
@@ -276,14 +254,12 @@ export function renameSubgraph(doc: FlowDoc, id: string, title: string): FlowLin
   if (!sg || !title) return doc.lines;
   const s = doc.lines[sg.line].stmt;
   if (s.type !== 'subgraph') return doc.lines;
-  // `subgraph Some title` has no usable id
   const plain = (s.title === undefined || s.title === s.id) && !/^[\w-]+$/.test(s.id);
   const out = doc.lines.slice();
   out[sg.line] = fresh(plain ? { type: 'subgraph', id: title, title } : { type: 'subgraph', id: s.id, title });
   return out;
 }
 
-// Remove subgraph, keep contents
 export function unwrapSubgraph(doc: FlowDoc, id: string): FlowLine[] {
   const sg = doc.subgraphs.find((s) => s.id === id);
   if (!sg) return doc.lines;

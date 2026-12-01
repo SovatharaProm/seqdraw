@@ -1,4 +1,3 @@
-// Copy / cut / paste / duplicate for one or more selected items
 import type { ParticipantKind, Statement } from '../core/model';
 import { addParticipant, contentEnd, deleteParticipant, findBlockEnd, insertStatements, removeLines } from '../core/ops';
 import { analyze } from '../core/parser';
@@ -14,21 +13,17 @@ type Clip =
   | { kind: 'flow'; nodes: flowActions.NodeCopy[]; edges: { from: string; to: string; link: Link }[] }
   | { kind: 'seq'; participants: { shape: ParticipantKind; label: string }[]; stmts: Statement[]; end: number };
 
-// Offset for repeated pastes
 const STEP = 32;
 let clip: Clip | null = null;
 let pastes = 0;
 
-// Current selection as a list
 export const selectedItems = (): Selection[] => {
   const s = S();
   return s.multi.length ? s.multi : s.selection ? [s.selection] : [];
 };
 
-// Last line a statement item covers
 const endOf = (sel: Selection & { line: number }) => (sel.kind === 'frame' ? findBlockEnd(S().doc.lines, sel.line) : sel.line);
 
-// Items -> clipboard entry
 function take(items: Selection[]): Clip | null {
   const s = S();
   if (s.flow) {
@@ -52,7 +47,6 @@ function take(items: Selection[]): Clip | null {
   return participants.length || stmts.length ? { kind: 'seq', participants, stmts, end } : null;
 }
 
-// Mermaid text for the system clipboard
 function textOf(c: Clip): string {
   if (c.kind === 'flow')
     return [
@@ -66,11 +60,9 @@ function toSystem(c: Clip) {
   try {
     void navigator.clipboard?.writeText(textOf(c)).catch(() => {});
   } catch {
-    // ignore
   }
 }
 
-// Top-level statements -> selections, starting at line `at`
 function topLevel(stmts: Statement[], at: number): Selection[] {
   const out: Selection[] = [];
   let depth = 0;
@@ -91,7 +83,6 @@ function paste(c: Clip, n: number) {
     if (c.nodes.length) return flowActions.pasteMany(c.nodes, c.edges, { x: STEP * n, y: STEP * n });
     return c.edges.forEach((e) => flowActions.pasteEdge(e.from, e.to, e.link));
   }
-  // Participants first (their lines go above the statements)
   let lines = s.doc.lines;
   const before = lines.length;
   const ids: string[] = [];
@@ -107,7 +98,6 @@ function paste(c: Clip, n: number) {
   s.commit(lines, { multi: [...ids.map((id) => ({ kind: 'participant' as const, id })), ...topLevel(c.stmts, at)] });
 }
 
-// Delete several items in one step
 export function deleteItems(items: Selection[]) {
   const s = S();
   if (items.length === 1) return actions.deleteSelection(items[0]);
@@ -143,7 +133,6 @@ export function pasteClipboard() {
   paste(clip, pastes);
 }
 
-// Copy + paste in one step, leaving the clipboard alone
 export function duplicateSelection() {
   const c = take(selectedItems());
   if (c) paste(c, 1);

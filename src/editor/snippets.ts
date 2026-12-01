@@ -1,4 +1,3 @@
-// Snippets
 import { snippet, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { declarationOf, PARTICIPANT_SHAPES } from '../core/participants';
@@ -12,16 +11,12 @@ export type SnippetGroup = 'Participants' | 'Messages' | 'Notes' | 'Fragments' |
 
 export interface Snippet {
   id: string;
-  // Tile text
   label: string;
-  // Autocomplete keyword
   keyword: string;
   detail: string;
   group: SnippetGroup;
   icon: keyof typeof Icons;
-  // Flowchart shape icon
   shape?: FlowShape;
-  // Template
   template: (a: string, b: string) => string;
 }
 
@@ -54,6 +49,9 @@ const SNIPPETS: Snippet[] = [
   { id: 'break', group: 'Fragments', label: 'Break', keyword: 'break', icon: 'break', detail: 'Exit the flow', template: () => 'break ${1:When something fails}\n\t${}\nend' },
   { id: 'rect', group: 'Fragments', label: 'Highlight', keyword: 'rect', icon: 'highlight', detail: 'Colored background', template: () => 'rect ${1:rgb(191, 223, 255)}\n\t${}\nend' },
 
+  { id: 'box', group: 'Fragments', label: 'Group', keyword: 'box', icon: 'highlight', detail: 'Group participants in a coloured box', template: (a) => `box \${1:Aqua} \${2:Team}\n\tparticipant \${3:${a}}\nend` },
+  { id: 'create', group: 'Other', label: 'Create', keyword: 'create', icon: 'participant', detail: 'Participant appears at its first message', template: (a, b) => `create participant \${1:${b}}\n${a}->>\${1:${b}}: \${2:create}` },
+  { id: 'destroy', group: 'Other', label: 'Destroy', keyword: 'destroy', icon: 'cross', detail: 'End a lifeline at its next message', template: (a, b) => `destroy \${1:${b}}\n\${1:${b}}-->>${a}: \${2:closed}` },
   { id: 'activate', group: 'Other', label: 'Activate', keyword: 'activate', icon: 'activate', detail: 'Start an activation bar', template: (a) => `activate \${1:${a}}` },
   { id: 'deactivate', group: 'Other', label: 'Deactivate', keyword: 'deactivate', icon: 'deactivate', detail: 'End an activation bar', template: (a) => `deactivate \${1:${a}}` },
   { id: 'autonumber', group: 'Other', label: 'Autonumber', keyword: 'autonumber', icon: 'numbers', detail: 'Number every message', template: () => 'autonumber' },
@@ -97,16 +95,13 @@ const FLOW_SNIPPET_GROUPS: SnippetGroup[] = ['Nodes', 'Links', 'Structure', 'Sty
 
 const isFlow = () => useStore.getState().kind === 'flowchart';
 
-// Snippets for the current diagram
 export const currentSnippets = () => (isFlow() ? { snippets: FLOW_SNIPPETS, groups: FLOW_SNIPPET_GROUPS } : { snippets: SNIPPETS, groups: SNIPPET_GROUPS });
 
-// Ids in this diagram
 function diagramIds(): { id: string; label: string }[] {
   const s = useStore.getState();
   return s.flow ? s.flow.nodes.map((n) => ({ id: n.id, label: n.label })) : s.doc.participants.map((p) => ({ id: p.id, label: p.label }));
 }
 
-// Default names
 function names(): [string, string] {
   const ids = diagramIds().map((p) => p.id);
   return isFlow() ? [ids[0] ?? 'A', ids[1] ?? 'B'] : [ids[0] ?? 'Alice', ids[1] ?? ids[0] ?? 'Bob'];
@@ -114,12 +109,10 @@ function names(): [string, string] {
 
 const apply = (s: Snippet) => snippet(s.template(...names()));
 
-// Autocomplete
 export function completeMermaid(ctx: CompletionContext): CompletionResult | null {
   const word = ctx.matchBefore(/[\w-]*/);
   if (!word) return null;
   const line = ctx.state.doc.lineAt(ctx.pos);
-  // Theme names
   if (/^\s*theme\s*:\s*$/.test(line.text.slice(0, word.from - line.from))) {
     return {
       from: word.from,
@@ -130,7 +123,6 @@ export function completeMermaid(ctx: CompletionContext): CompletionResult | null
   if (word.from === word.to && !ctx.explicit) return null;
   const atLineStart = /^\s*$/.test(line.text.slice(0, word.from - line.from));
   const kindName = isFlow() ? 'node' : 'participant';
-  // Skip half-typed word
   const participants: Completion[] = diagramIds()
     .filter((p) => p.id !== word.text)
     .map((p) => ({ label: p.id, type: 'variable', detail: p.label !== p.id ? p.label : kindName, boost: 1 }));
@@ -145,17 +137,15 @@ export function completeMermaid(ctx: CompletionContext): CompletionResult | null
   return { from: word.from, options: [...snippets, ...participants.map((p) => ({ ...p, section: 'In this diagram' }))], validFor: /^[\w-]*$/ };
 }
 
-// Insert snippet
 export function insertSnippet(view: EditorView, s: Snippet) {
   const { state } = view;
   const line = state.doc.lineAt(state.selection.main.head);
   view.focus();
   if (line.text.trim()) {
     const indent = line.text.match(/^\s*/)![0];
-    const extra = /^\s*(loop|alt|opt|par|critical|break|rect|else|and|option|subgraph)\b/.test(line.text) ? '    ' : '';
+    const extra = /^\s*(loop|alt|opt|par|critical|break|rect|box|else|and|option|subgraph)\b/.test(line.text) ? '    ' : '';
     view.dispatch({ changes: { from: line.to, insert: `\n${indent}${extra}` }, selection: { anchor: line.to + 1 + indent.length + extra.length } });
   } else if (!line.text.length && line.number > 1) {
-    // Match indent
     const indent = state.doc.line(line.number - 1).text.match(/^\s*/)![0];
     view.dispatch({ changes: { from: line.from, insert: indent }, selection: { anchor: line.from + indent.length } });
   }

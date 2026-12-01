@@ -13,7 +13,6 @@ const DIRECTIONS: { dir: FlowDir; label: string; arrow: string }[] = [
   { dir: 'RL', label: 'Right to left', arrow: '←' },
 ];
 
-// Flowchart direction
 function DirectionMenu() {
   const dir = useStore((s) => s.flow?.dir);
   const placed = useStore((s) => hasPositions(s.overrides));
@@ -30,7 +29,7 @@ function DirectionMenu() {
         )).concat(
           <div key="auto">
             <div className="menu-section">Layout</div>
-            <button className="menu-item" disabled={!placed} onClick={() => (close(), autoLayout())} title="Forget hand-placed positions and lay out like Mermaid">
+            <button className="menu-item" disabled={!placed} onClick={() => (close(), autoLayout())} data-tip="Forget hand-placed positions and lay out like Mermaid">
               <span>Auto layout</span>
               <small>{placed ? 're-arrange' : 'on'}</small>
             </button>
@@ -43,7 +42,6 @@ function DirectionMenu() {
 
 const ENGINE_ICONS: Record<LayoutEngine, () => ReactNode> = { dagre: Icons.hierarchical, elk: Icons.adaptive };
 
-// Hierarchical / Adaptive
 function LayoutMenu() {
   const engine = useStore((s) => (s.flow ? engineOf(s.flow) : null));
   if (!engine) return null;
@@ -69,7 +67,6 @@ function LayoutMenu() {
   );
 }
 
-// Top-right of the canvas: layout and direction (flowcharts only)
 export function FlowBadges() {
   return (
     <div className="canvas-badge">

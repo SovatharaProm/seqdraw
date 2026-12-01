@@ -4,16 +4,13 @@ import { getEditorView } from '../editor/CodeEditor';
 import { usePanel } from '../state/panel';
 import { useStore } from '../state/store';
 
-// Gestures that dismiss the hint: pan, zoom, hand tool, dragging a shape
 const DISMISS_EVENTS = ['pointerdown', 'wheel', 'dragstart'] as const;
 
-// Blank canvas hint
 export function EmptyHint() {
   const blank = useStore((s) => isBlankDiagram(s.pending ?? s.code));
   const open = usePanel((s) => s.open);
   const [dismissed, setDismissed] = useState(false);
 
-  // Back for the next blank diagram
   useEffect(() => {
     if (!blank) setDismissed(false);
   }, [blank]);

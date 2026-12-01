@@ -1,8 +1,7 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { requestFit } from '../lib/fit';
-import { SPLIT, usePanel } from '../state/panel';
+import { usePanel } from '../state/panel';
 
-// Code / canvas divider
 export function Splitter({ container }: { container: RefObject<HTMLElement | null> }) {
   const { setSplit } = usePanel.getState();
   const start = (e: ReactPointerEvent) => {
@@ -19,5 +18,5 @@ export function Splitter({ container }: { container: RefObject<HTMLElement | nul
     window.addEventListener('pointerup', up);
     e.preventDefault();
   };
-  return <div className="splitter" onPointerDown={start} onDoubleClick={() => setSplit(SPLIT)} role="separator" aria-orientation="vertical" title="Drag to resize the code panel, double-click to reset" />;
+  return <div className="splitter" onPointerDown={start} onDoubleClick={() => (setSplit(null), requestAnimationFrame(requestFit))} role="separator" aria-orientation="vertical" aria-label="Resize the code panel" data-tip="Drag to resize the code panel, double-click to fit your screen" />;
 }

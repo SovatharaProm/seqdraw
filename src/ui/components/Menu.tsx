@@ -4,7 +4,6 @@ import { Icons } from '../icons';
 
 const OUT_MS = 110;
 
-// Dropdown menu
 export function Menu({ label, title, align, caret = true, children }: { label: ReactNode; title?: string; align?: 'right'; caret?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const exit = useExitAnimation(OUT_MS);
@@ -34,7 +33,7 @@ export function Menu({ label, title, align, caret = true, children }: { label: R
 
   return (
     <div className="menu" ref={ref}>
-      <button title={title} aria-label={caret ? undefined : title} className={`${shown ? 'active' : ''} ${caret ? '' : 'icon-btn'}`} onClick={toggle} aria-expanded={shown}>
+      <button data-tip={title} aria-label={caret ? undefined : title} className={`${shown ? 'active' : ''} ${caret ? '' : 'icon-btn'}`} onClick={toggle} aria-expanded={shown}>
         {label}
         {caret && <span className={`caret${shown ? ' open' : ''}`}><Icons.chevronDown /></span>}
       </button>

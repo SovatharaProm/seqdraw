@@ -1,4 +1,3 @@
-// Line operations
 import { toMermaidText } from './measure';
 import { analyze } from './parser';
 import type { ArrowToken, BlockKind, DiagramConfig, Doc, Line, NotePlacement, ParticipantKind, Statement } from './model';
@@ -22,23 +21,19 @@ export function removeLines(lines: Line[], indices: number[]): Line[] {
   return lines.filter((_, i) => !drop.has(i));
 }
 
-// Move line
 export function moveLine(lines: Line[], from: number, to: number): { lines: Line[]; index: number } {
   return moveRange(lines, from, from, to);
 }
 
-// Move lines first..last
 export function moveRange(lines: Line[], first: number, last: number, to: number): { lines: Line[]; index: number } {
   if (to >= first && to <= last + 1) return { lines, index: first };
   const out = lines.slice();
   const moved = out.splice(first, last - first + 1);
   const index = to > last ? to - moved.length : to;
-  // Re-indent
   out.splice(index, 0, ...moved.map((l) => fresh(l.stmt)));
   return { lines: out, index };
 }
 
-// Preamble end
 function preambleEnd(lines: Line[]): number {
   let i = lines.findIndex((l) => l.stmt.type === 'header');
   if (i < 0) return 0;
@@ -47,7 +42,6 @@ function preambleEnd(lines: Line[]): number {
   return i;
 }
 
-// Content end
 export function contentEnd(lines: Line[]): number {
   let i = lines.length;
   while (i > 0 && lines[i - 1].stmt.type === 'blank') i--;
@@ -75,7 +69,6 @@ function uniqueId(doc: Doc, base: string): string {
   return `${clean}${n}`;
 }
 
-// Reorder participants
 export function reorderParticipants(doc: Doc, order: string[]): Line[] {
   const declared = new Map(doc.participants.filter((p) => p.declLine !== undefined).map((p) => [p.id, doc.lines[p.declLine!]]));
   let lines = removeLines(doc.lines, [...declared.values()].map((l) => doc.lines.indexOf(l)));
@@ -98,12 +91,10 @@ export function addParticipant(doc: Doc, kind: ParticipantKind, label: string, i
   return { lines: reorderParticipants(analyze(lines), order), id };
 }
 
-// Rename participant
 export function renameParticipant(doc: Doc, id: string, label: string): Line[] {
   label = label.trim();
   const p = doc.participants.find((x) => x.id === id);
   if (!p) return doc.lines;
-  // Cleared: blank box
   const alias = label ? toMermaidText(label) : '#nbsp;';
   const hasAlias = p.label !== p.id;
   const canRenameId = !hasAlias && VALID_ID.test(label) && !/\sas\s/.test(label) && !doc.participants.some((x) => x.id === label);
@@ -138,12 +129,10 @@ export function setParticipantKind(doc: Doc, id: string, kind: ParticipantKind):
   if (!p) return doc.lines;
   const alias = p.label !== p.id ? p.label : undefined;
   if (p.declLine !== undefined) return setStatement(doc.lines, p.declLine, { type: 'participant', kind, id, alias });
-  // Keep order
   const lines = insertStatements(doc.lines, preambleEnd(doc.lines), [{ type: 'participant', kind, id, alias }]);
   return reorderParticipants(analyze(lines), doc.participants.map((x) => x.id));
 }
 
-// Delete participant
 export function deleteParticipant(doc: Doc, id: string): Line[] {
   const out: Line[] = [];
   for (const l of doc.lines) {
@@ -175,7 +164,6 @@ export function blockStmts(kind: BlockKind, label: string): Statement[] {
   return [{ type: 'block', kind, label }, ...mid, { type: 'end' }];
 }
 
-// Unwrap block
 export function unwrapBlock(lines: Line[], start: number): Line[] {
   const end = findBlockEnd(lines, start);
   if (end < 0) return removeLines(lines, [start]);
@@ -187,17 +175,14 @@ export function unwrapBlock(lines: Line[], start: number): Line[] {
     else if (t === 'end') depth--;
     else if (t === 'branch' && depth === 0) drop.push(i);
   }
-  // Re-indent
   const reindented = lines.map((l, i) => (i > start && i < end && l.stmt.type !== 'blank' ? { ...l, raw: null } : l));
   return removeLines(reindented, drop);
 }
 
 const fm = (text: string): Line => ({ raw: text, indent: '', stmt: { type: 'frontmatter', text } });
 
-// Any diagram's lines
 type AnyLine = { raw: string | null; indent: string; stmt: { type: string; text?: string } };
 
-// Set theme
 export function setConfigTheme<L extends AnyLine>(doc: { config: DiagramConfig; lines: L[] }, theme: string): L[] {
   const { config } = doc;
   const lines = doc.lines as AnyLine[];
@@ -221,7 +206,6 @@ export function setConfigTheme<L extends AnyLine>(doc: { config: DiagramConfig; 
   return done([fm('---'), fm('config:'), fm(`  theme: ${theme}`), fm('---'), ...lines]);
 }
 
-// Set or clear the flowchart layout engine (`config: layout: elk`)
 export function setConfigLayout<L extends AnyLine>(doc: { config: DiagramConfig; lines: L[] }, layout: string | null): L[] {
   const { config } = doc;
   const lines = doc.lines as AnyLine[];
@@ -234,7 +218,6 @@ export function setConfigLayout<L extends AnyLine>(doc: { config: DiagramConfig;
       return done(out);
     }
     out.splice(config.layoutLine, 1);
-    // Drop empty frontmatter
     const [start, end] = config.frontmatter ?? [-1, -1];
     const body = out.slice(start + 1, end - 1).map((l) => l.stmt.text ?? '');
     if (start >= 0 && body.every((t) => !t.trim() || /^config\s*:\s*$/.test(t))) out.splice(start, end - start);

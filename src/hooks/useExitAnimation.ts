@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Keep an element mounted while its exit animation plays (duration matches the CSS)
 export function useExitAnimation(ms: number) {
   const [leaving, setLeaving] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

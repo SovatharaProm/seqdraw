@@ -100,7 +100,6 @@ describe('ops', () => {
     expect(serialize(renameParticipant(doc, 'A', 'Alice'))).toBe('sequenceDiagram\n    Alice->>B: hi\n    Note over Alice: x');
     const aliased = parse(serialize(renameParticipant(doc, 'A', 'Web: client')));
     expect(aliased.participants[0]).toMatchObject({ id: 'A', label: 'Web: client' });
-    // Cleared label: blank box
     const code = serialize(renameParticipant(doc, 'A', ''));
     expect(code).toContain('participant A as #nbsp;');
     expect(parse(code).participants[0].label.trim()).toBe('');
@@ -138,7 +137,6 @@ describe('layout', () => {
     expect(l.messages).toHaveLength(4);
     expect(l.messages.map((m) => m.number)).toEqual([1, 2, 3, 4]);
     expect(l.activations).toHaveLength(1);
-    // messages go down
     const ys = l.messages.map((m) => m.y);
     expect([...ys].sort((x, y) => x - y)).toEqual(ys);
   });
@@ -154,10 +152,8 @@ describe('layout', () => {
     const a = layoutDiagram(doc, emptyOverrides());
     const b = layoutDiagram(doc, { participants: { U: { x: -300, y: 80 } } });
     expect(b.participants[1]).toMatchObject({ x: -300, top: 80 });
-    // Others stay put
     expect(b.participants[0]).toMatchObject({ x: a.participants[0].x, top: a.participants[0].top });
     expect(b.participants[2].x).toBe(a.participants[2].x);
-    // Footer follows a low header
     const c = layoutDiagram(doc, { participants: { U: { y: 99999 } } });
     expect(c.participants[1].top).toBe(99999);
     expect(c.participants[1].bottom).toBeGreaterThan(99999 + c.participants[1].height);
@@ -170,7 +166,6 @@ describe('layout', () => {
     expect(b.participants[1].bottom).toBe(a.participants[1].bottom + 120);
     expect(b.participants[0].bottom).toBe(a.participants[0].bottom);
     expect(b.bounds.height).toBe(a.bounds.height + 120);
-    // Never shorter than the header
     const c = layoutDiagram(doc, { participants: { U: { stretch: -99999 } } });
     expect(c.participants[1].bottom).toBeGreaterThan(c.participants[1].top + c.participants[1].height);
   });
@@ -220,5 +215,85 @@ describe('config / themes', () => {
     const doc = parse(FM);
     expect(serialize(renameParticipant(doc, 'A', 'Alice'))).toBe(FM.replace('A->>B', 'Alice->>B'));
     expect(serialize(reorderParticipants(doc, ['B', 'A']))).toMatch(/^---\nconfig:\n  theme: redux-color\n---\nsequenceDiagram\n/);
+  });
+});
+
+describe('boxes, create and destroy', () => {
+  const GROUPED = `sequenceDiagram
+    box Aqua Frontend
+        actor U as User
+        participant W as Web
+    end
+    box rgb(255, 230, 200) Backend
+        participant API
+    end
+    participant Log
+    U->>W: open
+    W->>API: load
+    create participant DB
+    API->>DB: connect
+    destroy DB
+    DB-->>API: closed
+    API->>Log: done`;
+
+  it('parses boxes with their colours, labels and members', () => {
+    const doc = parse(GROUPED);
+    expect(doc.errors).toEqual([]);
+    expect(doc.boxes.map((b) => [b.color, b.label, b.members])).toEqual([
+      ['Aqua', 'Frontend', ['U', 'W']],
+      ['rgb(255, 230, 200)', 'Backend', ['API']],
+    ]);
+    expect(doc.participants.find((p) => p.id === 'Log')?.box).toBeUndefined();
+  });
+
+  it('treats a box whose first word is not a colour as all label', () => {
+    expect(parse('sequenceDiagram\n    box Payment team\n        participant A\n    end\n    A->>A: x').boxes[0]).toMatchObject({ color: undefined, label: 'Payment team' });
+  });
+
+  it('keeps block depth intact around a box end', () => {
+    const doc = parse(`${GROUPED}\n    loop again\n        U->>W: retry\n    end`);
+    expect(doc.errors).toEqual([]);
+    expect(doc.lines.filter((l) => l.stmt.type === 'boxEnd')).toHaveLength(2);
+    expect(doc.lines.filter((l) => l.stmt.type === 'end')).toHaveLength(1);
+  });
+
+  it('round-trips box, create and destroy byte for byte', () => {
+    expect(serialize(parse(GROUPED).lines)).toBe(GROUPED);
+    const rebuilt = parse(GROUPED).lines.map((l) => ({ ...l, raw: null }));
+    expect(parse(serialize(rebuilt)).boxes).toHaveLength(2);
+    expect(serialize(rebuilt)).toContain('    create participant DB\n');
+    expect(serialize(rebuilt)).toContain('    destroy DB\n');
+  });
+
+  it('reports the mistakes Mermaid rejects', () => {
+    const errors = (code: string) => parse(`sequenceDiagram\n${code}`).errors.map((e) => e.message);
+    expect(errors('    box A\n        participant X\n        X->>X: hi\n    end')).toContain('Only participant and actor lines can go inside a "box"');
+    expect(errors('    box A\n        participant X')).toContain('"box" is never closed with "end"');
+    expect(errors('    create participant X')).toContain('"X" is created but no message follows to or from it');
+    expect(errors('    A->>B: hi\n    destroy B\n    A->>B: again\n    A->>B: once more')).toContain('"B" was destroyed earlier, so it cannot send or receive messages');
+  });
+
+  it('starts a created lifeline at its first message and ends a destroyed one with a cross', () => {
+    const layout = layoutDiagram(parse(GROUPED), emptyOverrides());
+    const db = layout.participants.find((p) => p.id === 'DB')!;
+    const api = layout.participants.find((p) => p.id === 'API')!;
+    const connect = layout.messages.find((m) => m.to === 'DB')!;
+    const closed = layout.messages.find((m) => m.from === 'DB')!;
+    expect(db.created && db.destroyed).toBe(true);
+    expect(db.top + db.height / 2).toBe(connect.y);
+    expect(db.top).toBeGreaterThan(api.top);
+    expect(db.bottom).toBe(closed.y);
+    expect(connect.x2).toBe(db.x - db.width / 2);
+  });
+
+  it('draws each box around its members, below the top edge', () => {
+    const layout = layoutDiagram(parse(GROUPED), emptyOverrides());
+    const [front] = layout.boxes;
+    const user = layout.participants.find((p) => p.id === 'U')!;
+    const web = layout.participants.find((p) => p.id === 'W')!;
+    expect(front.x1).toBeLessThan(user.x - user.width / 2);
+    expect(front.x2).toBeGreaterThan(web.x + web.width / 2);
+    expect(user.top).toBeGreaterThan(front.y1);
+    expect(front.y2).toBeGreaterThan(user.bottom + user.height);
   });
 });

@@ -1,4 +1,3 @@
-// Box selection and multi-selection outlines
 import type { Layout } from '../core/layout';
 import type { FlowLayout } from '../flow/layout';
 import { edgePath } from '../render/FlowSvg';
@@ -13,7 +12,6 @@ export function MarqueeBox({ start, to, k }: { start: Pt; to: Pt; k: number }) {
   return <rect style={none} x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1 / k} strokeDasharray={`${4 / k} ${3 / k}`} />;
 }
 
-// Outline every selected item
 export function GroupOutline({ items, layout, flow, k }: { items: Selection[]; layout: Layout; flow: FlowLayout | null; k: number }) {
   const pad = 4;
   const style = { ...none, fill: 'none', stroke: 'var(--accent)', strokeWidth: 2 / k };

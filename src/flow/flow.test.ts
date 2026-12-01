@@ -98,10 +98,8 @@ describe('flowchart ops', () => {
     const doc = parseFlow(src);
     expect(serializeFlow(setNodeLabel(doc, 'B', 'Valid?'))).toContain('A[Start] --> B{Valid?}');
     expect(serializeFlow(setNodeShape(doc, 'C', 'stadium'))).toContain('C([Done])');
-    // Label added to a bare ref
     const bare = parseFlow('flowchart TD\n    X --> Y');
     expect(serializeFlow(setNodeLabel(bare, 'Y', 'Why (not)'))).toContain('X --> Y["Why (not)"]');
-    // Cleared label: blank shape
     expect(serializeFlow(setNodeLabel(doc, 'B', ''))).toContain('A[Start] --> B{" "}');
   });
 
@@ -121,11 +119,8 @@ describe('flowchart ops', () => {
     const chain = parseFlow('flowchart TD\n    A --> B --> C');
     expect(serializeFlow(deleteEdge(chain, 1))).toBe('flowchart TD\n    A --> B\n    C');
     expect(serializeFlow(deleteEdge(parseFlow('flowchart TD\n    A --> B --> C'), 0))).toBe('flowchart TD\n    A\n    B --> C');
-    // Labelled ends stay, one per line
     expect(serializeFlow(deleteEdge(parseFlow('flowchart TD\n    A[x] --> B[y]'), 0))).toBe('flowchart TD\n    A[x]\n    B[y]');
-    // Moving an end keeps the old node's label
     expect(serializeFlow(setEdge(parseFlow('flowchart TD\n    A --> B[Bee]'), 0, { to: 'C' }))).toBe('flowchart TD\n    A --> C\n    B[Bee]');
-    // Reconnect inside a chain
     expect(serializeFlow(setEdge(parseFlow('flowchart TD\n    A --> B --> C'), 1, { to: 'A' }))).toBe('flowchart TD\n    A --> B --> A');
   });
 
@@ -169,7 +164,6 @@ describe('flowchart layout', () => {
 
   it('keeps placed nodes and places new ones beside a neighbour', () => {
     const placed = { A: { x: 300, y: 40 }, B: { x: 200, y: 160 }, C: { x: 400, y: 160 } };
-    // New node D from B, and a link that would reshuffle dagre
     const L = layoutFlow(parseFlow('flowchart TD\n  A --> B\n  A --> C\n  B --> D\n  C --> B'), placed);
     const at = (id: string) => L.nodes.find((n) => n.id === id)!;
     expect([at('A').x, at('A').y, at('B').x, at('C').x]).toEqual([300, 40, 200, 400]);
@@ -214,7 +208,6 @@ describe('flowchart ports', () => {
   it('routes orthogonally and leaves perpendicular', () => {
     const pts = orthoRoute({ x: 0, y: 0 }, 'right', { x: 100, y: 80 }, 'top');
     for (let i = 1; i < pts.length; i++) expect(pts[i].x === pts[i - 1].x || pts[i].y === pts[i - 1].y).toBe(true);
-    // One clean elbow
     expect(pts).toEqual([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }]);
   });
 
@@ -236,7 +229,6 @@ describe('free link ends', () => {
     expect(free).toMatchObject({ shape: 'text', label: '' });
     expect(doc.errors).toEqual([]);
     expect(roundTrip('free1@{ shape: text, label: " " }')).toBe('free1@{ shape: text, label: " " }');
-    // Tiny in layout
     const L = layoutFlow(doc, {});
     expect(L.nodes.find((n) => n.id === 'free1')!.width).toBe(2);
   });
@@ -301,7 +293,6 @@ describe('adaptive layout (ELK)', () => {
     const b = L.nodes.find((n) => n.id === 'B')!;
     const ab = L.edges[0];
     expect(ab.ortho).toBe(true);
-    // Arrow tip sits on the diamond's top point, not its box corner
     const tip = ab.points[ab.points.length - 1];
     expect(Math.abs(tip.x - b.x)).toBeLessThan(1);
     expect(Math.abs(tip.y - (b.y - b.height / 2))).toBeLessThan(1);
@@ -316,13 +307,11 @@ describe('link ends anywhere on a side, hand-made routes', () => {
     const { sidePoint, sideAt } = await import('./layout');
     const box = { x: 100, y: 100, width: 100, height: 40, shape: 'rect' as const };
     expect(sidePoint(box, 'left', 0.25)).toEqual({ x: 50, y: 90 });
-    // Pixel precise; only within `snap` px of the middle does it snap
     expect(sideAt(box, 'top', { x: 105, y: 80 }, 6)).toBe(0.5);
     expect(sideAt(box, 'top', { x: 101, y: 80 })).toBe(0.51);
     expect(sideAt(box, 'top', { x: 70, y: 80 })).toBe(0.2);
     expect(sideAt(box, 'top', { x: 50, y: 80 })).toBe(0);
     expect(sideAt(box, 'top', { x: 50.4, y: 80 })).toBeCloseTo(0.004, 6);
-    // Diamond: off-middle points slide onto the outline
     const d = { x: 0, y: 0, width: 80, height: 80, shape: 'diamond' as const };
     const p = sidePoint(d, 'top', 0.25);
     expect(p.x).toBe(-20);
@@ -332,10 +321,8 @@ describe('link ends anywhere on a side, hand-made routes', () => {
     const { editableRoute, fitRoute, movedRoute } = await import('./layout');
     const pts = editableRoute([{ x: 0, y: 0 }, { x: 200, y: 0 }], 'right', 'left');
     expect(pts).toEqual([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 178, y: 0 }, { x: 200, y: 0 }]);
-    // Drag the middle down 40: stubs stay, bends appear
     const moved = movedRoute({ pts, seg: 1, axis: 'y', delta: 40 });
     expect(moved).toEqual([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22, y: 40 }, { x: 178, y: 40 }, { x: 178, y: 0 }, { x: 200, y: 0 }]);
-    // Then the target moves up 30
     const route = moved.slice(1, -1);
     const out = fitRoute({ x: 0, y: 0 }, 'right', route, { x: 200, y: -30 }, 'left');
     for (let i = 1; i < out.length; i++) expect(out[i].x === out[i - 1].x || out[i].y === out[i - 1].y).toBe(true);
@@ -365,7 +352,6 @@ describe('draw.io-style links', () => {
     const pts = routeAround({ x: 0, y: 0 }, 'right', { x: 200, y: 0 }, 'left', [wall]);
     expect(pts[0]).toEqual({ x: 0, y: 0 });
     expect(pts[pts.length - 1]).toEqual({ x: 200, y: 0 });
-    // Right angles only, and no segment through the wall
     for (let i = 1; i < pts.length; i++) {
       const [p, q] = [pts[i - 1], pts[i]];
       expect(p.x === q.x || p.y === q.y).toBe(true);
@@ -402,7 +388,6 @@ describe('adaptive layout inside subgraphs', () => {
       expect(near(e.points[0], e.from)).toBe(true);
       expect(near(e.points[e.points.length - 1], e.to)).toBe(true);
     }
-    // Code order kept: git push comes first, left of Build
     const x = (id: string) => L.nodes.find((q) => q.id === id)!.x;
     expect(x('Push')).toBeLessThan(x('Build'));
   });

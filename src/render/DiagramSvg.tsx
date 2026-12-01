@@ -1,4 +1,3 @@
-// SVG renderer
 import { memo, type ReactNode } from 'react';
 import { selfPath, type LFrame, type LMessage, type LNote, type LParticipant, type Layout } from '../core/layout';
 import { FONT_SIZE, LINE_HEIGHT } from '../core/measure';
@@ -7,7 +6,6 @@ import { participantColors, type Theme } from '../core/themes';
 const HEAD = 9;
 
 function Text({ lines, x, y, fill, anchor = 'middle', weight }: { lines: string[]; x: number; y: number; fill: string; anchor?: 'start' | 'middle' | 'end'; weight?: string | number }) {
-  // Baselines
   return (
     <text x={x} fill={fill} fontSize={FONT_SIZE} fontWeight={weight === 'normal' ? undefined : weight} textAnchor={anchor}>
       {lines.map((l, i) => (
@@ -44,7 +42,6 @@ export function ParticipantShape({ p, y, t }: { p: LParticipant; y: number; t: T
     );
   }
   if (p.kind === 'boundary' || p.kind === 'control' || p.kind === 'entity') {
-    // Boundary / control / entity
     const s = Math.min(1.4, Math.max(0.8, (p.height - 20) / 52));
     const r = 14 * s;
     const cx = p.kind === 'boundary' ? p.x + 6 * s : p.x;
@@ -123,8 +120,6 @@ export function ParticipantShape({ p, y, t }: { p: LParticipant; y: number; t: T
   );
 }
 
-// Self message curve
-
 function arrowHead(x: number, y: number, dir: 1 | -1, kind: 'arrow' | 'open' | 'cross', color: string): ReactNode {
   if (kind === 'arrow')
     return <path d={`M${x} ${y} L${x - dir * HEAD} ${y - HEAD / 2} L${x - dir * HEAD} ${y + HEAD / 2} Z`} fill={color} stroke={color} strokeWidth={1} />;
@@ -176,7 +171,6 @@ function Message({ m, t }: { m: LMessage; t: Theme }) {
   );
 }
 
-// Note with folded corner
 const FOLD = 10;
 function Note({ n, t }: { n: LNote; t: Theme }) {
   const r = n.x + n.width;
@@ -222,7 +216,6 @@ function Frame({ f, t }: { f: LFrame; t: Theme }) {
   );
 }
 
-// Single statement (drag ghost)
 export function StatementShape({ layout, line, theme: t }: { layout: Layout; line: number; theme: Theme }) {
   const m = layout.messages.find((q) => q.line === line);
   if (m) return <Message m={m} t={t} />;
@@ -232,7 +225,6 @@ export function StatementShape({ layout, line, theme: t }: { layout: Layout; lin
   return f ? <Frame f={f} t={t} /> : null;
 }
 
-// Diagram content (memo: skips pan / zoom / drag renders)
 export const DiagramContent = memo(function DiagramContent({ layout, theme: t, background = true }: { layout: Layout; theme: Theme; background?: boolean }) {
   const b = layout.bounds;
   const colorOf = (id: string) => participantColors(t, layout.participants.find((p) => p.id === id)?.index ?? 0);
@@ -244,6 +236,16 @@ export const DiagramContent = memo(function DiagramContent({ layout, theme: t, b
           {layout.title.text}
         </text>
       )}
+      {layout.boxes.map((b) => (
+        <g key={b.line}>
+          <rect x={b.x1} y={b.y1} width={b.x2 - b.x1} height={b.y2 - b.y1} rx={Math.min(t.radius, 8)} fill={b.color ?? 'none'} fillOpacity={b.color ? 0.16 : 1} stroke={b.color ?? t.frameStroke} strokeOpacity={b.color ? 0.55 : 1} strokeWidth={1} />
+          {b.label && (
+            <text x={(b.x1 + b.x2) / 2} y={b.y1 + 17} fill={t.text} fontSize={13} fontWeight={600} textAnchor="middle">
+              {b.label}
+            </text>
+          )}
+        </g>
+      ))}
       {layout.frames.map((f) => (
         <Frame key={f.line} f={f} t={t} />
       ))}
@@ -277,7 +279,11 @@ export const DiagramContent = memo(function DiagramContent({ layout, theme: t, b
       {layout.participants.map((p) => (
         <g key={p.id} data-kind="participant" data-id={p.id}>
           <ParticipantShape p={p} y={p.top} t={t} />
-          <ParticipantShape p={p} y={p.bottom} t={t} />
+          {p.destroyed ? (
+            <path d={`M${p.x - 9} ${p.bottom - 9}l18 18M${p.x + 9} ${p.bottom - 9}l-18 18`} stroke={t.text} strokeWidth={2} strokeLinecap="round" />
+          ) : (
+            <ParticipantShape p={p} y={p.bottom} t={t} />
+          )}
         </g>
       ))}
       {layout.notes.map((n) => (
@@ -290,7 +296,6 @@ export const DiagramContent = memo(function DiagramContent({ layout, theme: t, b
   );
 });
 
-// Standalone SVG
 export function DiagramSvg({ layout, theme, scale = 1, background = true }: { layout: Layout; theme: Theme; scale?: number; background?: boolean }) {
   const b = layout.bounds;
   return (

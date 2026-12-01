@@ -4,7 +4,6 @@ import type { Selection } from '../../state/store';
 import { IconButton } from '../components/Button';
 import { Icons } from '../icons';
 
-// Inspector frame: title, delete, fields
 export function InspectorPanel({ title, selection, children }: { title: string; selection: Selection; children: ReactNode }) {
   return (
     <aside className="inspector" aria-label="Properties">

@@ -9,7 +9,6 @@ import { keys } from '../lib/platform';
 
 export type EditorTab = 'code' | 'snippets';
 
-// Editor header
 export function EditorHeader({ tab, onTab, onClose }: { tab: EditorTab; onTab: (t: EditorTab) => void; onClose: () => void }) {
   const autoUpdate = useStore((s) => s.autoUpdate);
   const pending = useStore((s) => s.pending !== null);
@@ -18,42 +17,39 @@ export function EditorHeader({ tab, onTab, onClose }: { tab: EditorTab; onTab: (
   return (
     <div className="editor-header">
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'code'} className={tab === 'code' ? 'on' : ''} onClick={() => onTab('code')}>
-          <Icons.code /> Code
+        <button role="tab" aria-selected={tab === 'code'} className={tab === 'code' ? 'on' : ''} onClick={() => onTab('code')} data-tip="Diagram code">
+          <Icons.code /> <span className="label">Code</span>
         </button>
-        <button role="tab" aria-selected={tab === 'snippets'} className={tab === 'snippets' ? 'on' : ''} onClick={() => onTab('snippets')}>
-          <Icons.brackets /> Snippets
+        <button role="tab" aria-selected={tab === 'snippets'} className={tab === 'snippets' ? 'on' : ''} onClick={() => onTab('snippets')} data-tip="Insert ready-made lines">
+          <Icons.brackets /> <span className="label">Snippets</span>
         </button>
       </div>
       <span className="spacer" />
       {!autoUpdate && (
-        <button className="header-btn run" onClick={flush} disabled={!pending} title={keys('Update the diagram (⌘↵)')}>
-          <Icons.play /> Run
+        <button className="header-btn run" onClick={flush} disabled={!pending} data-tip={keys('Update the diagram (⌘↵)')}>
+          <Icons.play /> <span className="label">Run</span>
         </button>
       )}
-      <label className="switch" title="Redraw the diagram while you type">
+      <label className="switch" data-tip="Redraw the diagram while you type">
         <button role="switch" aria-checked={autoUpdate} className={autoUpdate ? 'on' : ''} onClick={() => setAutoUpdate(!autoUpdate)}>
           <span />
         </button>
-        Live
+        <span className="label">Live</span>
       </label>
-      <a className="header-btn icon" href={DIAGRAM_KINDS[kind].docs} target="_blank" rel="noreferrer" title={`Mermaid ${DIAGRAM_KINDS[kind].name.toLowerCase()} docs`} aria-label="Docs">
+      <a className="header-btn icon" href={DIAGRAM_KINDS[kind].docs} target="_blank" rel="noreferrer" data-tip={`Mermaid ${DIAGRAM_KINDS[kind].name.toLowerCase()} docs`} aria-label="Docs">
         <Icons.book />
       </a>
-      <button className="header-btn icon" onClick={onClose} title="Hide code" aria-label="Hide code">
+      <button className="header-btn icon" onClick={onClose} data-tip="Hide code" aria-label="Hide code">
         <Icons.chevronLeft />
       </button>
     </div>
   );
 }
 
-// Snippet preview
 const preview = (s: Snippet) => s.template('A', 'B').replace(/\$\{\d+:([^}]*)\}/g, '$1');
 
-// Snippet list
 export function SnippetPanel({ onInserted }: { onInserted: () => void }) {
   const [query, setQuery] = useState('');
-  // Re-render on kind change
   useStore((s) => s.kind);
   const { snippets, groups } = currentSnippets();
   const q = query.trim().toLowerCase();
@@ -78,7 +74,7 @@ export function SnippetPanel({ onInserted }: { onInserted: () => void }) {
               {items.map((s) => {
                 const Glyph = Icons[s.icon];
                 return (
-                  <button key={s.id} className="snippet-row" onClick={() => insert(s)} title={`${s.detail}. Inserts at the cursor.`}>
+                  <button key={s.id} className="snippet-row" onClick={() => insert(s)} data-tip={`${s.detail}. Inserts at the cursor.`}>
                     <span className="snippet-icon">{s.shape ? <ShapeIcon shape={s.shape} /> : <Glyph />}</span>
                     <span className="snippet-label">{s.label}</span>
                     <code>{preview(s).split('\n')[0]}</code>

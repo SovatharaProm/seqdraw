@@ -14,7 +14,6 @@ import type { FlowDoc, FlowLine } from '../flow/model';
 import { parseFlow } from '../flow/parser';
 import { serializeFlow } from '../flow/serializer';
 
-// Flowchart selection
 export type FlowSelection = { kind: 'node'; id: string } | { kind: 'subgraph'; id: string } | { kind: 'edge'; index: number; line: number };
 
 export type Selection =
@@ -22,20 +21,17 @@ export type Selection =
   | { kind: 'message' | 'note' | 'frame'; line: number }
   | FlowSelection;
 
-// Edit target
 export type EditTarget = { kind: 'participant'; id: string } | { kind: 'message' | 'note' | 'frame' | 'branch'; line: number } | FlowSelection;
 
 
-interface Snapshot {
+export interface Snapshot {
   code: string;
   overrides: LayoutOverrides;
 }
 
-export interface ProjectData {
-  code: string;
-  overrides: LayoutOverrides;
-  // Theme at save time
-  theme?: string;
+export interface History {
+  past: Snapshot[];
+  future: Snapshot[];
 }
 
 interface State {
@@ -44,20 +40,16 @@ interface State {
   kind: DiagramKind;
   doc: Doc;
   layout: Layout;
-  // Flowchart (null for sequence diagrams)
   flow: FlowDoc | null;
   flowLayout: FlowLayout | null;
   selection: Selection | null;
-  // Box / select-all selection (2+ items; `selection` is null then)
   multi: Selection[];
-  // Selection source
   selectionSource: 'canvas' | 'editor';
   editing: EditTarget | null;
   fileName: string;
   dirty: boolean;
   past: Snapshot[];
   future: Snapshot[];
-  // Auto-update off: typed code waiting to render
   autoUpdate: boolean;
   pending: string | null;
 
@@ -72,12 +64,12 @@ interface State {
   setEditing(target: EditTarget | null): void;
   undo(): void;
   redo(): void;
-  load(data: ProjectData, fileName: string): void;
+  load(data: Snapshot, fileName: string): void;
+  showPage(page: Snapshot & History): void;
   setFileName(name: string): void;
   markSaved(): void;
 }
 
-// Flowchart line -> selection
 function flowSelectionForLine(flow: FlowDoc, line: number): Selection | null {
   const edge = flow.edges.find((e) => e.line === line);
   if (edge) return { kind: 'edge', index: edge.index, line };
@@ -87,7 +79,6 @@ function flowSelectionForLine(flow: FlowDoc, line: number): Selection | null {
   return sg ? { kind: 'subgraph', id: sg.id } : null;
 }
 
-// Selected line range (0-based)
 export function selectionRange(s: { doc: Doc; flow: FlowDoc | null }, sel: Selection): [number, number] {
   if (s.flow) {
     const f = s.flow;
@@ -105,7 +96,6 @@ export function selectionRange(s: { doc: Doc; flow: FlowDoc | null }, sel: Selec
   }
   const line = selectionLine(s.doc, sel);
   if (sel.kind === 'frame' && line >= 0) {
-    // Block end
     let depth = 0;
     for (let i = line; i < s.doc.lines.length; i++) {
       const t = s.doc.lines[i].stmt.type;
@@ -116,12 +106,10 @@ export function selectionRange(s: { doc: Doc; flow: FlowDoc | null }, sel: Selec
   return [line, line];
 }
 
-// Line -> selection (either kind)
 export function lineSelection(s: { doc: Doc; flow: FlowDoc | null }, line: number): Selection | null {
   return s.flow ? flowSelectionForLine(s.flow, line) : selectionForLine(s.doc, line);
 }
 
-// Line -> selection
 function selectionForLine(doc: Doc, line: number): Selection | null {
   const s = doc.lines[line]?.stmt;
   if (!s) return null;
@@ -129,7 +117,6 @@ function selectionForLine(doc: Doc, line: number): Selection | null {
   if (s.type === 'participant') return { kind: 'participant', id: s.id };
   if (s.type === 'block') return { kind: 'frame', line };
   if (s.type === 'branch' || s.type === 'end') {
-    // Find owning block
     let depth = 0;
     for (let i = line - 1; i >= 0; i--) {
       const t = doc.lines[i].stmt.type;
@@ -140,7 +127,6 @@ function selectionForLine(doc: Doc, line: number): Selection | null {
   return null;
 }
 
-// Selection -> line
 function selectionLine(doc: Doc, sel: Selection): number {
   if (sel.kind === 'node' || sel.kind === 'subgraph') return -1;
   if (sel.kind !== 'participant') return sel.line;
@@ -154,15 +140,11 @@ const HISTORY_LIMIT = 200;
 const COALESCE_MS = 800;
 let lastTyping = 0;
 
-// Text metrics (both themes share the font)
 const measureText = () => measureFor(THEMES['redux-color'].fontFamily, THEMES['redux-color'].labelWeight);
 
-// Adaptive (ELK) results by layout signature
 const elkCache = new Map<string, AutoLayout>();
 const ELK_CACHE_MAX = 8;
-// Running ELK jobs by signature
 const elkRunning = new Set<string>();
-// Fit once the next ELK result lands (new diagram, engine switch)
 let fitOnElk = false;
 export const fitAfterLayout = () => (fitOnElk = true);
 
@@ -172,7 +154,6 @@ function flowLayoutOf(flow: FlowDoc, overrides: LayoutOverrides, measure: Measur
   const sig = layoutSignature(flow, base);
   const auto = elkCache.get(sig);
   if (auto) return layoutFlow(flow, overrides.nodes ?? {}, measure, overrides.ports ?? {}, auto, overrides.sizes);
-  // Dagre now, ELK when ready
   if (elkRunning.has(sig)) return base;
   elkRunning.add(sig);
   elkLayout(flow, base).finally(() => elkRunning.delete(sig)).then((result) => {
@@ -186,25 +167,39 @@ function flowLayoutOf(flow: FlowDoc, overrides: LayoutOverrides, measure: Measur
   return base;
 }
 
-// Derive doc, layout
 function derive(code: string, overrides: LayoutOverrides) {
   const kind = detectKind(code);
   const measure = measureText();
   if (kind === 'flowchart') {
     const flow = parseFlow(code);
-    // Empty sequence doc
-    const doc: Doc = { lines: [], participants: [], config: flow.config, errors: flow.errors, title: flow.title };
+    const doc: Doc = { lines: [], participants: [], boxes: [], config: flow.config, errors: flow.errors, title: flow.title };
     return { kind, doc, flow, layout: layoutDiagram(doc, overrides, measure), flowLayout: flowLayoutOf(flow, overrides, measure) };
   }
   const doc = parse(code);
   return { kind, doc, flow: null, flowLayout: null, layout: layoutDiagram(doc, overrides, measure) };
 }
 
-// First visit: blank canvas
+export function previewFlowMove(ids: string[], dx: number, dy: number): FlowLayout | null {
+  const { flow, flowLayout, overrides } = useStore.getState();
+  if (!flow || !flowLayout) return null;
+  const moving = new Set(ids);
+  const positions = Object.fromEntries(flowLayout.nodes.map((n) => [n.id, moving.has(n.id) ? { x: n.x + dx, y: n.y + dy } : { x: n.x, y: n.y }]));
+  return layoutFlow(flow, positions, measureText(), overrides.ports ?? {}, undefined, overrides.sizes);
+}
+
+export async function settledLayout({ code, overrides }: Snapshot): Promise<Layout | FlowLayout> {
+  const measure = measureText();
+  if (detectKind(code) !== 'flowchart') return layoutDiagram(parse(code), overrides, measure);
+  const flow = parseFlow(code);
+  const base = layoutFlow(flow, overrides.nodes ?? {}, measure, overrides.ports ?? {}, undefined, overrides.sizes);
+  if (engineOf(flow) !== 'elk') return base;
+  const auto = elkCache.get(layoutSignature(flow, base)) ?? (await elkLayout(flow, base));
+  return layoutFlow(flow, overrides.nodes ?? {}, measure, overrides.ports ?? {}, auto, overrides.sizes);
+}
+
 const initial = '';
 
 export const useStore = create<State>((set, get) => {
-  // Push history
   const pushHistory = (coalesce = false) => {
     const { code, overrides, past } = get();
     const now = Date.now();
@@ -216,7 +211,6 @@ export const useStore = create<State>((set, get) => {
     set({ past: [...past, { code, overrides }].slice(-HISTORY_LIMIT), future: [] });
   };
 
-  // One item selects it, two or more select them all
   const pick = (select: Selection | null, multi: Selection[]) =>
     multi.length === 1 ? { selection: multi[0], multi: [], selectionSource: 'canvas' as const } : { selection: multi.length ? null : select, multi, selectionSource: 'canvas' as const };
 
@@ -238,13 +232,11 @@ export const useStore = create<State>((set, get) => {
     autoUpdate: readBool('autoUpdate', true),
     pending: null,
 
-    // Typed code
     typeCode(code) {
       if (get().autoUpdate) get().setCode(code);
       else set({ pending: code === get().code ? null : code, dirty: true });
     },
 
-    // Render pending code
     flush() {
       const { pending } = get();
       if (pending === null) return;
@@ -331,6 +323,11 @@ export const useStore = create<State>((set, get) => {
       });
     },
 
+    showPage({ code, overrides, past, future }) {
+      lastTyping = 0;
+      set({ code, overrides, ...derive(code, overrides), past, future, pending: null, selection: null, multi: [], editing: null });
+    },
+
     setFileName(fileName) {
       set({ fileName });
     },
@@ -341,7 +338,6 @@ export const useStore = create<State>((set, get) => {
   };
 });
 
-// State with pending code rendered first (for actions)
 export function current(): State {
   useStore.getState().flush();
   return useStore.getState();

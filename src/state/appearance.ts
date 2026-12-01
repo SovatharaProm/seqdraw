@@ -1,4 +1,3 @@
-// App appearance (also picks the diagram theme)
 import { create } from 'zustand';
 import { themeFor, themeIdFor, type Theme, type ThemeId } from '../core/themes';
 import { readString, writeString } from '../lib/storage';
@@ -23,12 +22,10 @@ export const useAppearance = create<{ appearance: Appearance; setAppearance(a: A
   },
 }));
 
-// Init appearance
 export function initAppearance() {
   apply(useAppearance.getState().appearance);
 }
 
-// Diagram theme for the current appearance
 export const useDiagramTheme = (): Theme => useAppearance((s) => themeFor(s.appearance === 'dark'));
 export const diagramTheme = (): Theme => themeFor(useAppearance.getState().appearance === 'dark');
 export const diagramThemeId = (): ThemeId => themeIdFor(useAppearance.getState().appearance === 'dark');

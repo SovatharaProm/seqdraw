@@ -1,7 +1,5 @@
-// Boot skeleton (index.html)
 const FADE_MS = 220;
 
-// Fade out once the app has painted with its fonts
 export function hideBootSkeleton() {
   const boot = document.getElementById('boot');
   if (!boot) return;

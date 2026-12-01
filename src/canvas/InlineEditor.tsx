@@ -1,4 +1,3 @@
-// Inline text editor over the canvas
 import { useEffect, useRef, useState } from 'react';
 import { type Layout } from '../core/layout';
 import { FONT_SIZE, LINE_HEIGHT } from '../core/measure';
@@ -10,12 +9,10 @@ import type { View } from './types';
 
 type Box = { x: number; y: number; w: number; h: number; multiline: boolean; bare?: boolean };
 
-// Flowchart editor box
 function flowEditBox(L: FlowLayout, t: EditTarget): Box | null | undefined {
   if (t.kind === 'node') {
     const n = L.nodes.find((q) => q.id === t.id);
     if (!n) return null;
-    // Type on the shape
     const w = Math.max(n.width - 8, 48);
     const h = Math.max(1, n.label.length) * LINE_HEIGHT;
     return { x: n.x - w / 2, y: n.y - h / 2, w, h, multiline: true, bare: true };
@@ -34,12 +31,10 @@ function flowEditBox(L: FlowLayout, t: EditTarget): Box | null | undefined {
   return null;
 }
 
-// Label colour of the edited node
 export function inkOf(L: FlowLayout | null, t: EditTarget, fallback: string): string {
   return (t.kind === 'node' && L?.nodes.find((q) => q.id === t.id)?.style.color) || fallback;
 }
 
-// Inline editor box
 function editBox(layout: Layout, t: EditTarget, flow: FlowLayout | null): Box | null | undefined {
   if (flow) return flowEditBox(flow, t);
   if (t.kind === 'node' || t.kind === 'edge' || t.kind === 'subgraph') return null;

@@ -1,4 +1,3 @@
-// Flowchart serializer
 import { detectIndentUnit } from '../core/serializer';
 import type { FlowLine, FlowStatement, Link, LinkEnd, NodeRef } from './model';
 import { flowShapeOf } from './shapes';
@@ -6,7 +5,6 @@ import { flowShapeOf } from './shapes';
 const START: Record<LinkEnd, string> = { none: '', arrow: '<', circle: 'o', cross: 'x' };
 const END: Record<LinkEnd, string> = { none: '', arrow: '>', circle: 'o', cross: 'x' };
 
-// Quote label when needed
 function formatLabel(text: string): string {
   return /^[\p{L}\p{N} _.,:!?'+*=#&@$%-]*$/u.test(text) && text.trim() === text && text !== '' ? text : `"${text.replace(/"/g, '#quot;')}"`;
 }
@@ -16,7 +14,6 @@ function formatNodeRef(r: NodeRef): string {
   if (r.meta) out += r.meta;
   else if (r.shape || r.text !== undefined) {
     const d = flowShapeOf(r.shape ?? 'rect');
-    // No bracket form: @{ shape, label }
     if (!d.open) out += `@{ shape: ${d.aliases[0]}, label: "${(r.text || ' ').replace(/"/g, '#quot;')}" }`;
     else out += `${d.open}${formatLabel(r.text ?? r.id)}${d.close}`;
   }
@@ -24,7 +21,6 @@ function formatNodeRef(r: NodeRef): string {
   return out;
 }
 
-// Link token
 function linkToken(l: Link): string {
   const n = Math.max(1, l.length);
   const head = END[l.end];
@@ -44,7 +40,6 @@ function formatLink(l: Link): string {
   const token = linkToken(l);
   if (!l.text || l.stroke === 'invisible') return ` ${token} `;
   if (l.inline && !/["|]/.test(l.text)) {
-    // A -- text --> B
     const start = START[l.start] + (l.stroke === 'thick' ? '==' : l.stroke === 'dotted' ? '-.' : '--');
     const end = l.stroke === 'dotted' ? token.slice(START[l.start].length + 1) : token.slice(START[l.start].length);
     return ` ${start} ${l.text} ${end} `;
@@ -87,7 +82,6 @@ export function formatFlowStatement(s: FlowStatement): string {
   }
 }
 
-// Serialize lines
 export function serializeFlow(lines: FlowLine[]): string {
   const unit = detectIndentUnit(lines);
   let depth = 0;

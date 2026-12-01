@@ -3,7 +3,6 @@ import { deleteItems, duplicateSelection, selectedItems } from '../../state/clip
 import { IconButton, LinkButton } from '../components/Button';
 import { Icons } from '../icons';
 
-// Several items selected
 export function GroupPanel({ count }: { count: number }) {
   return (
     <aside className="inspector" aria-label="Properties">

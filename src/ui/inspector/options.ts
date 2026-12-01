@@ -1,10 +1,8 @@
-// Inspector option lists
 import type { BlockKind, HeadStyle, LineStyle, NotePlacement } from '../../core/model';
 import type { LineShape } from '../../flow/layout';
 import type { LinkEnd, LinkStroke, Side } from '../../flow/model';
 import type { Option } from '../components/Field';
 
-// Sequence diagrams
 export const LINE_STYLES: Option<LineStyle>[] = [
   { value: 'solid', label: 'Solid (call)' },
   { value: 'dotted', label: 'Dotted (reply)' },
@@ -32,7 +30,6 @@ export const NOTE_PLACEMENTS: Option<NotePlacement>[] = [
 
 export const BLOCK_KINDS: Option<BlockKind>[] = (['loop', 'alt', 'opt', 'par', 'critical', 'break', 'rect'] as const).map((k) => ({ value: k, label: k }));
 
-// Flowcharts
 export const LINK_STROKES: Option<LinkStroke>[] = [
   { value: 'normal', label: 'Solid' },
   { value: 'dotted', label: 'Dotted' },
